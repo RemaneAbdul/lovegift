@@ -131,8 +131,9 @@ export async function signUp(_prev: ActionState, formData: FormData): Promise<Ac
 export async function createGift(formData: FormData) {
   const { supabase, user } = await requireUser()
   const template = getTemplate(String(formData.get('template') ?? ''))
-  if (!template) redirect('/conta?erro=modelo')
-  const packageSlug = 'basico' as const
+  const selectedPackage = packageSlugSchema.safeParse(formData.get('package') ?? 'basico')
+  if (!template || !selectedPackage.success) redirect('/conta?erro=modelo')
+  const packageSlug = selectedPackage.data
 
   // 1 gift per payment: block creating a new draft while an unpaid gift exists
   const { data: unpaid } = await supabase
