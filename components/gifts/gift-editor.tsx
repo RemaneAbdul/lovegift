@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { FeedbackPopup, type FeedbackPopupData } from '@/components/ui/feedback-popup'
+import { DeleteGiftButton } from '@/components/gifts/delete-gift-button'
 import { saveGiftPhotos, updateGiftContent, type ActionState } from '@/lib/gifts/actions'
 import { createClient } from '@/lib/supabase/client'
 import type { GiftContent, GiftPhoto } from '@/types/gift'
@@ -229,6 +230,7 @@ export function GiftEditor({
           <Eye className="size-4" aria-hidden="true" />
           Pré-visualizar
         </Button>
+        <DeleteGiftButton giftId={giftId} giftTitle={initialContent.title} compact />
       </div>
 
       {/* Photo uploader lives OUTSIDE the main form for reliable file handling across all browsers */}
