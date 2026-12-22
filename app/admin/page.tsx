@@ -21,6 +21,7 @@ type AdminPaymentRow = {
   gift_id: string
   gift_slug: string
   gift_title: string
+  music_request?: string | null
   gift_status: string
   provider: 'emola' | 'bim' | 'mpesa'
   phone: string
@@ -72,6 +73,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           gift_id: p.gift_id,
           gift_slug: gift?.slug ?? '',
           gift_title: title,
+          music_request: (gift?.content as { musicRequest?: string } | null)?.musicRequest ?? null,
           gift_status: gift?.status ?? 'draft',
           provider: p.provider as 'emola' | 'bim' | 'mpesa',
           phone: p.phone,
@@ -254,6 +256,12 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                         </>
                       )}
                     </p>
+                    {row.music_request && (
+                      <div className="mt-2 rounded-xl border border-primary/15 bg-secondary/40 px-3 py-2 text-xs">
+                        <span className="font-semibold text-primary">Música pretendida:</span>{' '}
+                        <span className="break-all text-foreground">{row.music_request}</span>
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-3">
