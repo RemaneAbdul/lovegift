@@ -41,12 +41,12 @@ export function GiftExperience({
       {content.musicUrl && (() => {
         let parsed: URL | null = null
         try { parsed = new URL(content.musicUrl) } catch { parsed = null }
-        const host = parsed?.hostname.toLowerCase().replace(/^www\\./, '') ?? ''
+        const host = parsed?.hostname.toLowerCase().replace(/^www\./, '') ?? ''
         let videoId: string | null = null
         if (host === 'youtu.be') videoId = parsed?.pathname.split('/').filter(Boolean)[0] ?? null
         if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'music.youtube.com') {
           if (parsed?.pathname === '/watch') videoId = parsed.searchParams.get('v')
-          else if (parsed && /^\\/(shorts|embed|live)\\//.test(parsed.pathname)) videoId = parsed.pathname.split('/')[2] ?? null
+          else if (parsed && /^\/(shorts|embed|live)\//.test(parsed.pathname)) videoId = parsed.pathname.split('/')[2] ?? null
         }
         const isYouTube = Boolean(videoId && /^[A-Za-z0-9_-]{11}$/.test(videoId))
         return (
