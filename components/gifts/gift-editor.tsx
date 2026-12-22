@@ -227,14 +227,31 @@ export function GiftEditor({
     const raw = musicLink.trim()
     try {
       const parsed = new URL(raw)
-      const blockedHosts = ['youtube.com', 'www.youtube.com', 'youtu.be', 'spotify.com', 'open.spotify.com', 'soundcloud.com', 'www.soundcloud.com', 'tiktok.com', 'www.tiktok.com']
-      if (parsed.protocol !== 'https:' || blockedHosts.some((host) => parsed.hostname === host || parsed.hostname.endsWith(`.${host}`))) {
-        throw new Error('Usa um link HTTPS directo para um ficheiro de áudio. Links do YouTube, Spotify e redes sociais não são reproduzíveis aqui.')
+      if (parsed.protocol !== 'https:') throw new Error('O link deve utilizar HTTPS.')
+
+      const host = parsed.hostname.toLowerCase().replace(/^www\\./, '')
+      let videoId: string | null = null
+      if (host === 'youtu.be') videoId = parsed.pathname.split('/').filter(Boolean)[0] ?? null
+      if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'music.youtube.com') {
+        if (parsed.pathname === '/watch') videoId = parsed.searchParams.get('v')
+        else if (/^\\/(shorts|embed|live)\\//.test(parsed.pathname)) videoId = parsed.pathname.split('/')[2] ?? null
+      }
+
+      if (videoId) {
+        if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) throw new Error('Não foi possível identificar o vídeo. Cola um link normal do YouTube.')
+        setMusicUrl(`https://www.youtube.com/watch?v=${videoId}`)
+        setPhotoMessage({ type: 'ok', text: 'Link do YouTube adicionado. O vídeo será reproduzido num pequeno leitor dentro do presente. Guarda as alterações.' })
+        return
+      }
+
+      const blockedHosts = ['spotify.com', 'soundcloud.com', 'tiktok.com', 'instagram.com', 'facebook.com']
+      if (blockedHosts.some((blocked) => host === blocked || host.endsWith(`.${blocked}`))) {
+        throw new Error('Esta plataforma não permite incorporar esta música. Usa um link do YouTube ou um link HTTPS directo para um ficheiro de áudio.')
       }
       setMusicUrl(parsed.toString())
-      setPhotoMessage({ type: 'ok', text: 'Link de música adicionado. Testa a reprodução e guarda as alterações.' })
+      setPhotoMessage({ type: 'ok', text: 'Link de áudio adicionado. Testa a reprodução e guarda as alterações.' })
     } catch (error) {
-      setPhotoMessage({ type: 'error', text: error instanceof Error ? error.message : 'Indica um link HTTPS válido para áudio.' })
+      setPhotoMessage({ type: 'error', text: error instanceof Error ? error.message : 'Indica um link HTTPS válido.' })
     }
   }
 
@@ -437,12 +454,12 @@ export function GiftEditor({
         </div>
 
         <div className="flex flex-col gap-2 border-t border-border pt-3">
-          <label className="text-sm font-semibold" htmlFor="gift-music-link">Música por link</label>
+          <label className="text-sm font-semibold" htmlFor="gift-music-link">YouTube ou link de áudio</label>
           <div className="flex flex-col gap-2 sm:flex-row">
-            <input id="gift-music-link" type="url" inputMode="url" value={musicLink} onChange={(e) => setMusicLink(e.target.value)} placeholder="https://exemplo.com/musica.mp3" className={inputClass} />
+            <input id="gift-music-link" type="url" inputMode="url" value={musicLink} onChange={(e) => setMusicLink(e.target.value)} placeholder="Cola aqui o link de uma música do YouTube ou um MP3" className={inputClass} />
             <Button type="button" variant="outline" onClick={addMusicByLink} disabled={!musicLink.trim()} className="shrink-0">Usar link</Button>
           </div>
-          <p className="text-xs text-muted-foreground">O link deve apontar directamente para um ficheiro de áudio HTTPS. Links de páginas do YouTube, Spotify e redes sociais não funcionam como ficheiro de música.</p>
+          <p className="text-xs text-muted-foreground">Aceitamos links de vídeos, Shorts e YouTube Music. O YouTube aparece num pequeno leitor dentro do presente. Também podes usar links HTTPS directos para ficheiros MP3/M4A. Outros serviços podem não permitir incorporação.</p>
         </div>
 
         <div className="flex flex-col gap-2 border-t border-border pt-3">
@@ -453,7 +470,7 @@ export function GiftEditor({
             <input type="file" accept="audio/mpeg,audio/mp4,audio/aac,audio/ogg,audio/wav,audio/webm,.mp3,.m4a,.aac,.ogg,.wav,.webm" disabled={uploadingMusic} onChange={handleMusicChange} className="sr-only" />
           </label>
         </div>
-        {musicUrl ? <div className="flex flex-col gap-2 rounded-xl border border-primary/20 bg-card p-3"><p className="text-xs font-medium text-primary">Música seleccionada — pré-visualização</p><audio controls preload="none" src={musicUrl} className="w-full" /><button type="button" onClick={() => setMusicUrl("")} className="self-start text-xs font-medium text-destructive hover:underline">Remover música</button></div> : <p className="text-xs text-muted-foreground">Ainda não foi adicionada música. A opção é facultativa.</p>}
+        {musicUrl ? <div className="flex flex-col gap-2 rounded-xl border border-primary/20 bg-card p-3"><p className="text-xs font-medium text-primary">Música seleccionada — pré-visualização</p>{(() => { const parsed = (() => { try { return new URL(musicUrl) } catch { return null } })(); const host = parsed?.hostname.toLowerCase().replace(/^www\\./, '') ?? ''; let id = host === 'youtu.be' ? parsed?.pathname.split('/').filter(Boolean)[0] : (host === 'youtube.com' || host === 'm.youtube.com' || host === 'music.youtube.com') ? (parsed?.pathname === '/watch' ? parsed.searchParams.get('v') : parsed?.pathname.split('/')[2]) : null; return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? <iframe title="Pré-visualização da música do YouTube" src={`https://www.youtube-nocookie.com/embed/${id}`} className="aspect-video w-full rounded-lg" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen /> : <audio controls preload="none" src={musicUrl} className="w-full" /> })()}<button type="button" onClick={() => setMusicUrl("")} className="self-start text-xs font-medium text-destructive hover:underline">Remover música</button></div> : <p className="text-xs text-muted-foreground">Ainda não foi adicionada música. A opção é facultativa.</p>}
       </section>
 
       <form action={action} className="flex flex-col gap-5">
