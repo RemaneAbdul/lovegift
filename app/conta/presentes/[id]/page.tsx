@@ -1,10 +1,9 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
-import { ArrowLeft, Eye } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { z } from 'zod'
 import { GiftEditorWorkspace } from '@/components/gifts/gift-editor-workspace'
-import { Button } from '@/components/ui/button'
 import { packages } from '@/config/packages'
 import { getTemplate } from '@/config/templates'
 import { getCurrentUser } from '@/lib/auth'
@@ -67,31 +66,22 @@ export default async function GiftEditorPage({ params }: { params: Promise<{ id:
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <Link href="/conta" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-primary">
-            <ArrowLeft className="size-4" aria-hidden="true" />
-            Voltar aos meus presentes
-          </Link>
-          <h1 className="font-serif text-3xl font-semibold text-primary md:text-4xl">
-            {gift.content?.title || template?.name || 'Editar presente'}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Modelo: <strong className="text-foreground">{template?.name ?? gift.template_slug}</strong>
-            {' · '}Pacote: <strong className="text-foreground">{pkg.name}</strong>
-            {' · '}Estado: <strong className="text-foreground">{statusLabels[gift.status]}</strong>
-          </p>
-        </div>
-
-        <Button
-          variant="outline"
-          className="h-10 rounded-full px-5"
-          render={<Link href={`/conta/presentes/${gift.id}/preview`} />}
-          nativeButton={false}
+      <div className="flex flex-col gap-1">
+        <Link
+          href="/conta"
+          className="inline-flex w-fit items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-primary"
         >
-          <Eye className="size-4" aria-hidden="true" />
-          Pré-visualizar experiência
-        </Button>
+          <ArrowLeft className="size-4" aria-hidden="true" />
+          Voltar aos meus presentes
+        </Link>
+        <h1 className="font-serif text-3xl font-semibold text-primary md:text-4xl">
+          {gift.content?.title || template?.name || 'Editar presente'}
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          Modelo: <strong className="text-foreground">{template?.name ?? gift.template_slug}</strong>
+          {' · '}Pacote: <strong className="text-foreground">{pkg.name}</strong>
+          {' · '}Estado: <strong className="text-foreground">{statusLabels[gift.status]}</strong>
+        </p>
       </div>
 
       <GiftEditorWorkspace
