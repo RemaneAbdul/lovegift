@@ -5,6 +5,7 @@ import { ArrowLeft, ExternalLink, LogOut, ShieldCheck } from 'lucide-react'
 import { z } from 'zod'
 import { AdminDeleteGiftButton } from '@/components/admin/admin-delete-gift-button'
 import { AdminGiftEditor } from '@/components/admin/admin-gift-editor'
+import { AdminSqlNotice } from '@/components/admin/admin-sql-notice'
 import { Button } from '@/components/ui/button'
 import { getCurrentUser, isAdminUser } from '@/lib/auth'
 import { adminSignOut } from '@/lib/gifts/actions'
@@ -105,14 +106,7 @@ export default async function AdminEditGiftPage({ params }: { params: Promise<{ 
           )}
         </div>
 
-        {migrationNeeded && (
-          <div className="rounded-2xl border border-gold/50 bg-gold/10 p-5 text-sm text-foreground">
-            Executa uma vez o ficheiro{' '}
-            <code className="font-mono text-xs">supabase/migrations/20261222_admin_manage_gifts.sql</code> no SQL
-            Editor do Supabase (ou configura <code>SUPABASE_SERVICE_ROLE_KEY</code> na Vercel) para editar e apagar
-            presentes pelo painel admin.
-          </div>
-        )}
+        {migrationNeeded && <AdminSqlNotice />}
 
         {!migrationNeeded && !gift && (
           <div className="rounded-3xl border border-dashed border-border bg-card p-12 text-center">

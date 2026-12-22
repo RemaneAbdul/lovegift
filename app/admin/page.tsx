@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { AlertTriangle, CheckCircle2, Edit3, ExternalLink, LogOut, ShieldCheck } from 'lucide-react'
 import { AdminDeleteGiftButton } from '@/components/admin/admin-delete-gift-button'
 import { AdminPaymentActions } from '@/components/admin/payment-actions'
+import { AdminSqlNotice } from '@/components/admin/admin-sql-notice'
 import { Button } from '@/components/ui/button'
 import { formatPrice, paymentAccounts } from '@/config/site'
 import { getCurrentUser, isAdminUser } from '@/lib/auth'
@@ -161,6 +162,25 @@ export default async function AdminPage({
 
     if (giftsRes.error) {
       giftsMigrationNeeded = true
+      // Graceful fallback: derive unique gifts from payments so the Presentes tab is immediately useful
+      const seen = new Set<string>()
+      for (const r of rows) {
+        if (seen.has(r.gift_id)) continue
+        seen.add(r.gift_id)
+        giftRows.push({
+          id: r.gift_id,
+          slug: r.gift_slug,
+          template_slug: r.package_slug,
+          package_slug: r.package_slug,
+          status: (r.gift_status === 'published' || r.gift_status === 'pending_payment' ? r.gift_status : 'draft') as GiftStatus,
+          title: r.gift_title,
+          recipient_name: '',
+          sender_name: r.phone,
+          created_at: r.created_at,
+          updated_at: r.created_at,
+          published_at: r.confirmed_at,
+        })
+      }
     } else {
       giftRows = (giftsRes.data ?? []) as AdminGiftRow[]
     }
@@ -422,21 +442,13 @@ export default async function AdminPage({
           </>
         ) : (
           <>
-            {giftsMigrationNeeded && (
-              <div className="rounded-2xl border border-gold/50 bg-gold/10 p-5 text-sm text-foreground">
-                Para listar, editar e apagar todos os presentes (incluindo rascunhos sem pagamento), executa uma vez o ficheiro{' '}
-                <code className="font-mono text-xs">supabase/migrations/20261222_admin_manage_gifts.sql</code> no SQL
-                Editor do Supabase (ou adiciona <code>SUPABASE_SERVICE_ROLE_KEY</code> na Vercel).
-              </div>
-            )}
+            {giftsMigrationNeeded && <AdminSqlNotice compact />}
 
-            {!giftsMigrationNeeded && giftRows.length === 0 && (
+            {giftRows.length === 0 ? (
               <div className="rounded-3xl border border-dashed border-border bg-card/60 px-6 py-14 text-center">
                 <p className="font-serif text-2xl text-primary">Ainda não existem presentes criados</p>
               </div>
-            )}
-
-            {giftRows.length > 0 && (
+            ) : (
               <ul className="grid gap-4 md:grid-cols-2">
                 {giftRows.map((g) => (
                   <li key={g.id} className="flex flex-col gap-3 rounded-3xl border border-border bg-card p-5 shadow-sm">
