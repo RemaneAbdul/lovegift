@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import Image from 'next/image'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { Edit3, ExternalLink, Eye, Info, Sparkles } from 'lucide-react'
@@ -124,7 +125,7 @@ export default async function ContaPage({
                   className="flex flex-col overflow-hidden rounded-3xl border border-border bg-card shadow-sm transition hover:shadow-md"
                 >
                   <div className="relative aspect-[16/10] w-full overflow-hidden bg-muted">
-                    <img src={cover} alt={giftTitle} className="h-full w-full object-cover" />
+                    <Image src={cover} alt={giftTitle} fill sizes="(min-width: 1024px) 33vw, (min-width: 768px) 50vw, 100vw" className="object-cover" />
                     <span
                       className={`absolute top-3 right-3 rounded-full px-3 py-1 text-xs font-semibold ${statusClasses[gift.status]}`}
                     >
