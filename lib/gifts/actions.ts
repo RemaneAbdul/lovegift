@@ -78,15 +78,12 @@ export async function signUp(_prev: ActionState, formData: FormData): Promise<Ac
   const modelo = String(formData.get('modelo') ?? '')
   const pacote = String(formData.get('pacote') ?? '')
   const target = buildContaRedirect(modelo, pacote)
-  const baseUrl = siteConfig.url.replace(/\/$/, '')
-
   const supabase = await createClient()
   const { data, error } = await supabase.auth.signUp({
     email: parsed.data.email,
     password: parsed.data.password,
     options: {
       data: { name: parsed.data.name },
-      emailRedirectTo: `${baseUrl}/auth/callback?next=${encodeURIComponent(target)}`,
     },
   })
 
@@ -94,16 +91,6 @@ export async function signUp(_prev: ActionState, formData: FormData): Promise<Ac
     const message = error.message.toLowerCase()
     if (message.includes('already registered') || message.includes('user already registered')) {
       return { error: 'Este email já tem uma conta. Tenta iniciar sessão.' }
-    }
-    if (
-      error.status === 429 ||
-      message.includes('email rate limit exceeded') ||
-      message.includes('over_email_send_rate_limit')
-    ) {
-      return {
-        error:
-          'O serviço de confirmação atingiu o limite temporário de envio de emails. Aguarda alguns minutos e tenta novamente. Para evitar este limite, a equipa deve configurar um servidor SMTP próprio no Supabase.',
-      }
     }
     console.error('[LOVEGIFT] Falha no registo Supabase:', {
       status: error.status,
@@ -119,7 +106,7 @@ export async function signUp(_prev: ActionState, formData: FormData): Promise<Ac
   }
 
   return {
-    ok: 'Conta criada! Verifica a tua caixa de entrada para confirmar o email e entrar.',
+    error: 'A conta foi criada, mas o Supabase ainda está a exigir confirmação de email. Desactiva a confirmação de email nas definições de Authentication do Supabase e tenta iniciar sessão novamente.',
   }
 }
 
