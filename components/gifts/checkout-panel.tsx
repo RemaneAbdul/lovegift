@@ -44,6 +44,7 @@ export function CheckoutPanel({
   const [state, action, pending] = useActionState<ActionState, FormData>(boundAction, undefined)
   const [copiedLink, setCopiedLink] = useState(false)
   const [copiedAccount, setCopiedAccount] = useState(false)
+  const [musicRequest, setMusicRequest] = useState('')
   const [provider, setProvider] = useState<'emola' | 'bim'>(
     latestPayment?.provider === 'bim' ? 'bim' : 'emola',
   )
@@ -341,6 +342,22 @@ export function CheckoutPanel({
           />
           <span className="text-xs font-normal text-muted-foreground">
             Cola a referência do SMS/comprovativo para identificarmos e aprovarmos mais depressa no painel admin.
+          </span>
+        </label>
+
+        <label className="flex flex-col gap-1.5 text-sm font-medium">
+          4. Música pretendida (opcional)
+          <textarea
+            name="musicRequest"
+            value={musicRequest}
+            onChange={(event) => setMusicRequest(event.target.value)}
+            maxLength={500}
+            rows={3}
+            placeholder="Cola o link da música (YouTube, Spotify, etc.) ou escreve o título e, se souberes, o artista."
+            className="min-h-24 w-full resize-y rounded-xl border border-input bg-background px-3.5 py-3 text-sm text-foreground outline-none transition placeholder:text-muted-foreground/70 focus:border-accent focus:ring-3 focus:ring-ring/25"
+          />
+          <span className="text-xs font-normal text-muted-foreground">
+            Não precisas de carregar ficheiros. Envia apenas o link ou o nome da música que gostarias de ouvir no presente.
           </span>
         </label>
 
