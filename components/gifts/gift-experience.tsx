@@ -55,28 +55,25 @@ export function GiftExperience({
             <motion.button
               type="button"
               onClick={() => setOpened(true)}
-              className="group relative h-44 w-64 rounded-lg shadow-2xl focus-visible:outline-2 focus-visible:outline-offset-8"
-              style={{ backgroundColor: theme.surface, outlineColor: theme.primary, boxShadow: `0 30px 60px -20px ${theme.primary}55` }}
-              animate={reduce ? undefined : { y: [0, -8, 0] }}
-              transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut' }}
+              className="group flex flex-col items-center gap-5 rounded-2xl p-3 focus-visible:outline-2 focus-visible:outline-offset-4"
               aria-label="Abrir presente"
             >
-              <span
+              <motion.span
                 aria-hidden="true"
-                className="absolute inset-x-0 top-0 h-28 origin-top rounded-t-lg [clip-path:polygon(0_0,100%_0,50%_100%)] transition-transform duration-500 group-hover:[transform:rotateX(30deg)]"
-                style={{ backgroundColor: theme.accent }}
-              />
-              <span
-                aria-hidden="true"
-                className="absolute top-20 left-1/2 inline-flex size-14 -translate-x-1/2 items-center justify-center rounded-full shadow-lg"
-                style={{ backgroundColor: theme.primary, color: theme.surface }}
+                className="relative block h-44 w-64 rounded-lg shadow-2xl"
+                style={{ backgroundColor: theme.surface, boxShadow: `0 30px 60px -20px ${theme.primary}55` }}
+                animate={reduce ? undefined : { y: [0, -8, 0] }}
+                transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut' }}
               >
-                <Heart className="size-6 fill-current" />
+                <span className="absolute inset-x-0 top-0 h-28 origin-top rounded-t-lg [clip-path:polygon(0_0,100%_0,50%_100%)] transition-transform duration-500 group-hover:[transform:rotateX(30deg)]" style={{ backgroundColor: theme.accent }} />
+                <span className="absolute top-20 left-1/2 inline-flex size-14 -translate-x-1/2 items-center justify-center rounded-full shadow-lg" style={{ backgroundColor: theme.primary, color: theme.surface }}>
+                  <Heart className="size-6 fill-current" />
+                </span>
+              </motion.span>
+              <span className="rounded-full px-6 py-3 text-sm font-semibold" style={{ backgroundColor: theme.primary, color: theme.surface }}>
+                Abrir presente
               </span>
             </motion.button>
-            <span className="rounded-full px-6 py-3 text-sm font-semibold" style={{ backgroundColor: theme.primary, color: theme.surface }}>
-              Abrir presente
-            </span>
           </motion.section>
         ) : (
           <motion.div
