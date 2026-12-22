@@ -38,12 +38,28 @@ export function GiftExperience({
       {effects.includes('soft-glow') && <SoftGlow color={theme.accent} />}
       {opened && effects.includes('floating-hearts') && <FloatingHearts color={theme.accent} />}
       <ConfettiBurst colors={[theme.primary, theme.accent, '#F5DCE5', '#C6A56B']} burstKey={burst} />
-      {content.musicUrl && (
-        <aside className="fixed bottom-4 left-1/2 z-50 w-[min(92vw,420px)] -translate-x-1/2 rounded-2xl border border-white/20 bg-black/75 p-3 text-white shadow-2xl backdrop-blur-xl" aria-label="Música do presente">
-          <div className="mb-2 flex items-center gap-2 text-xs font-medium"><Music2 className="size-4" aria-hidden="true" /> Música especial</div>
-          <audio controls preload="none" src={content.musicUrl} className="h-9 w-full" />
-        </aside>
-      )}
+      {content.musicUrl && (() => {
+        let parsed: URL | null = null
+        try { parsed = new URL(content.musicUrl) } catch { parsed = null }
+        const host = parsed?.hostname.toLowerCase().replace(/^www\\./, '') ?? ''
+        let videoId: string | null = null
+        if (host === 'youtu.be') videoId = parsed?.pathname.split('/').filter(Boolean)[0] ?? null
+        if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'music.youtube.com') {
+          if (parsed?.pathname === '/watch') videoId = parsed.searchParams.get('v')
+          else if (parsed && /^\\/(shorts|embed|live)\\//.test(parsed.pathname)) videoId = parsed.pathname.split('/')[2] ?? null
+        }
+        const isYouTube = Boolean(videoId && /^[A-Za-z0-9_-]{11}$/.test(videoId))
+        return (
+          <aside className={`fixed bottom-4 left-1/2 z-50 w-[min(92vw,420px)] -translate-x-1/2 rounded-2xl border border-white/20 bg-black/80 p-3 text-white shadow-2xl backdrop-blur-xl ${isYouTube ? 'max-h-[42vh] overflow-y-auto' : ''}`} aria-label="Música do presente">
+            <div className="mb-2 flex items-center gap-2 text-xs font-medium"><Music2 className="size-4" aria-hidden="true" /> Música especial</div>
+            {isYouTube && videoId ? (
+              <iframe title="Música do YouTube" src={`https://www.youtube-nocookie.com/embed/${videoId}`} className="aspect-video w-full rounded-lg" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen />
+            ) : (
+              <audio controls preload="none" src={content.musicUrl} className="h-9 w-full" />
+            )}
+          </aside>
+        )
+      })()}
 
       <AnimatePresence mode="wait">
         {!opened ? (
