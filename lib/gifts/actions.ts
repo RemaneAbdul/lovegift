@@ -227,6 +227,19 @@ export async function updateGiftContent(
 
   if (error) return { error: 'Não foi possível guardar. Tenta novamente.' }
 
+  if (musicRequest) {
+    const currentContent = (giftForMusic.content && typeof giftForMusic.content === 'object'
+      ? giftForMusic.content
+      : {}) as Record<string, unknown>
+    const { error: musicSaveError } = await supabase
+      .from('gifts')
+      .update({ content: { ...currentContent, musicRequest } })
+      .eq('id', giftId)
+    if (musicSaveError) {
+      console.error('[LOVEGIFT] Não foi possível guardar a música pretendida:', musicSaveError.message)
+    }
+  }
+
   revalidatePath(`/conta/presentes/${giftId}`)
   revalidatePath(`/conta/presentes/${giftId}/preview`)
   revalidatePath(`/p/${gift.slug}`)
@@ -334,6 +347,16 @@ export async function startCheckout(
 ): Promise<ActionState> {
   const { supabase } = await requireUser()
   if (!z.uuid().safeParse(giftId).success) return { error: 'Presente inválido.' }
+
+  const musicRequest = String(formData.get('musicRequest') ?? '').trim().slice(0, 500)
+  const { data: giftForMusic } = await supabase
+    .from('gifts')
+    .select('id, user_id, content')
+    .eq('id', giftId)
+    .single()
+  if (!giftForMusic || giftForMusic.user_id !== (await supabase.auth.getUser()).data.user?.id) {
+    return { error: 'Presente não encontrado.' }
+  }
 
   const provider = paymentProviderSchema.safeParse(formData.get('provider'))
   const rawContact = String(formData.get('phone') ?? '')
