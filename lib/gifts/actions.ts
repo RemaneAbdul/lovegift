@@ -99,14 +99,33 @@ export async function signUp(_prev: ActionState, formData: FormData): Promise<Ac
     return { error: 'Não foi possível criar a conta. Verifica os dados e tenta novamente.' }
   }
 
+  // With email confirmation disabled, signUp normally returns a session.
+  // Some Auth configurations may create the user but omit the session; try
+  // signing in immediately so the new account is never left on the signup form.
+  if (!data.session && data.user) {
+    const { data: loginData, error: loginError } = await supabase.auth.signInWithPassword({
+      email: parsed.data.email,
+      password: parsed.data.password,
+    })
+    if (loginData.session) {
+      revalidatePath('/', 'layout')
+      redirect(target)
+    }
+    console.error('[LOVEGIFT] Conta criada sem sessão imediata:', {
+      code: loginError?.code,
+      message: loginError?.message,
+    })
+    return {
+      error: 'A conta foi criada, mas não foi possível iniciar a sessão automaticamente. Confirma que a opção "Confirmar e-mail" está desactivada no Supabase e tenta iniciar sessão.',
+    }
+  }
+
   if (data.session) {
     revalidatePath('/', 'layout')
     redirect(target)
   }
 
-  return {
-    error: 'A conta foi criada, mas o Supabase ainda está a exigir confirmação de email. Desactiva a confirmação de email nas definições de Authentication do Supabase e tenta iniciar sessão novamente.',
-  }
+  return { error: 'Não foi possível iniciar a sessão após criar a conta. Tenta iniciar sessão.' }
 }
 
 export async function createGift(formData: FormData) {
