@@ -228,7 +228,7 @@ export function GiftEditor({
     try {
       const parsed = new URL(raw)
       const blockedHosts = ['youtube.com', 'www.youtube.com', 'youtu.be', 'spotify.com', 'open.spotify.com', 'soundcloud.com', 'www.soundcloud.com', 'tiktok.com', 'www.tiktok.com']
-      if (parsed.protocol !== 'https:' || blockedHosts.some((host) => parsed.hostname === host || parsed.hostname.endsWith(`.\${host}`))) {
+      if (parsed.protocol !== 'https:' || blockedHosts.some((host) => parsed.hostname === host || parsed.hostname.endsWith(`.${host}`))) {
         throw new Error('Usa um link HTTPS directo para um ficheiro de áudio. Links do YouTube, Spotify e redes sociais não são reproduzíveis aqui.')
       }
       setMusicUrl(parsed.toString())
