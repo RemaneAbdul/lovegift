@@ -442,7 +442,7 @@ export function GiftEditor({
           <div className="grid gap-2 sm:grid-cols-2">
             {[
               { title: 'Piano — To Be Free', mood: 'Piano romântico · 45 segundos', url: 'https://commons.wikimedia.org/wiki/Special:Redirect/file/03may2020-tobefree.mp3', credit: 'Tobias ToBeFree Frei · CC BY-SA 4.0' },
-              { title: 'Tango Romantic', mood: 'Instrumental romântico · 1:34', url: 'https://www.free-stock-music.com/music/peritune-tango-romantic.mp3', credit: 'PeriTune · CC BY 4.0' },
+              { title: 'Tango Romantic', mood: 'Instrumental romântico · 1:34', url: 'https://commons.wikimedia.org/wiki/Special:Redirect/file/%28NO%20COPYRIGHT%20MUSIC%29%20Tango%20Romantic%20-%20PeriTune.opus', credit: 'PeriTune · CC BY 4.0' },
             ].map((track) => (
               <div key={track.title} className={`flex flex-col gap-2 rounded-xl border p-3 ${musicUrl === track.url ? 'border-primary bg-primary/5' : 'border-border bg-card'}`}>
                 <div><p className="text-sm font-medium">{track.title}</p><p className="text-xs text-muted-foreground">{track.mood}</p><p className="text-[11px] text-muted-foreground">Crédito: {track.credit}</p></div>
