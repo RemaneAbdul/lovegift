@@ -33,6 +33,7 @@ const rawPackages: GiftPackage[] = [
     highlighted: true,
     features: [
       'Até 5 fotografias',
+      'Música de fundo personalizada',
       'Mensagem personalizada',
       'Todos os modelos disponíveis',
       'Link exclusivo para partilhar',
@@ -41,7 +42,7 @@ const rawPackages: GiftPackage[] = [
     limits: {
       maxPhotos: 5,
       maxVideos: 0,
-      music: false,
+      music: true,
       countdown: false,
       qrCode: false,
       responses: false,
