@@ -8,7 +8,7 @@ export const ADMIN_MANAGE_GIFTS_SQL = `create or replace function public.admin_l
 returns table (
   id uuid, user_id uuid, slug text, template_slug text, package_slug text,
   status text, title text, recipient_name text, sender_name text,
-  created_at timestamptz, updated_at timestamptz, published_at timestamptz
+  deleted_by_user boolean, created_at timestamptz, updated_at timestamptz, published_at timestamptz
 )
 language plpgsql security definer set search_path = ''
 as $$
@@ -22,6 +22,7 @@ begin
     coalesce(nullif(trim(g.content ->> 'title'), ''), g.template_slug),
     coalesce(g.content ->> 'recipientName', ''),
     coalesce(g.content ->> 'senderName', ''),
+    coalesce((g.content ->> 'deletedByUser')::boolean, false),
     g.created_at, g.updated_at, g.published_at
   from public.gifts g order by g.updated_at desc limit 300;
 end;

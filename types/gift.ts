@@ -54,6 +54,8 @@ export type GiftEventInfo = {
   mapsUrl?: string
   dressCode?: string
   program?: GiftTimelineItem[]
+  maxGuestsPerInvite?: number
+  lockCompanions?: boolean
 }
 
 export type GiftContent = {
@@ -76,6 +78,8 @@ export type GiftContent = {
   coupleStory?: GiftCoupleStory
   eventInfo?: GiftEventInfo
   rsvpEnabled?: boolean
+  deletedByUser?: boolean
+  deletedByUserAt?: string
 }
 
 export type WeddingRsvpRecord = {

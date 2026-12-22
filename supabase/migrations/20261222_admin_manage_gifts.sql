@@ -1,6 +1,7 @@
 -- LOVEGIFT migration: Admin RPCs to list, view, edit and delete ALL gifts
 -- Run once in the Supabase SQL Editor for project gvtukhmltmxhcmutsbef.
 
+drop function if exists public.admin_list_gifts();
 create or replace function public.admin_list_gifts()
 returns table (
   id uuid,
@@ -12,6 +13,7 @@ returns table (
   title text,
   recipient_name text,
   sender_name text,
+  deleted_by_user boolean,
   created_at timestamptz,
   updated_at timestamptz,
   published_at timestamptz
@@ -37,6 +39,7 @@ begin
     coalesce(nullif(trim(g.content ->> 'title'), ''), g.template_slug) as title,
     coalesce(g.content ->> 'recipientName', '') as recipient_name,
     coalesce(g.content ->> 'senderName', '') as sender_name,
+    coalesce((g.content ->> 'deletedByUser')::boolean, false) as deleted_by_user,
     g.created_at,
     g.updated_at,
     g.published_at

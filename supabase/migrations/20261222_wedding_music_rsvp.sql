@@ -36,7 +36,7 @@ create policy "Anyone can RSVP to published wedding gifts"
       from public.gifts g
       where g.id = gift_id
         and g.status = 'published'
-        and g.package_slug = 'wedding'
+        and g.package_slug in ('wedding', 'premium')
     )
   );
 
@@ -83,7 +83,7 @@ as $$
   join public.gifts g on g.id = r.gift_id
   where g.slug = p_gift_slug
     and g.status = 'published'
-    and g.package_slug = 'wedding';
+    and g.package_slug in ('wedding', 'premium');
 $$;
 
 revoke execute on function public.get_wedding_rsvp_summary(text) from public;

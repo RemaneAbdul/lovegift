@@ -150,14 +150,17 @@ export async function createGift(formData: FormData) {
   if (!template || !selectedPackage.success) redirect('/conta?erro=modelo')
   const packageSlug = selectedPackage.data
 
-  // 1 gift per payment: block creating a new draft while an unpaid gift exists
-  const { data: unpaid } = await supabase
+  // 1 gift per payment: block creating a new draft while an active unpaid gift exists (ignore user-deleted ones)
+  const { data: unpaidRows } = await supabase
     .from('gifts')
-    .select('id')
+    .select('id, content')
     .eq('user_id', user.id)
     .in('status', ['draft', 'pending_payment'])
-    .limit(1)
-    .maybeSingle()
+    .limit(10)
+
+  const unpaid = (unpaidRows ?? []).find(
+    (row) => !(row.content && typeof row.content === 'object' && (row.content as { deletedByUser?: boolean }).deletedByUser),
+  )
 
   if (unpaid) {
     redirect('/conta?erro=pendente')
@@ -436,19 +439,41 @@ export async function submitWeddingRsvp(
   const supabase = await createClient()
   const { data: gift } = await supabase
     .from('gifts')
-    .select('id, slug, status, package_slug')
+    .select('id, slug, status, package_slug, content')
     .eq('slug', giftSlug)
     .eq('status', 'published')
-    .eq('package_slug', 'wedding')
+    .in('package_slug', ['wedding', 'premium'])
     .maybeSingle()
 
   if (!gift) return { error: 'Este convite não está disponível para confirmação de presença.' }
+
+  const giftContent = (gift.content && typeof gift.content === 'object' ? gift.content : {}) as {
+    deletedByUser?: boolean
+    eventInfo?: { maxGuestsPerInvite?: number; lockCompanions?: boolean }
+  }
+  if (giftContent.deletedByUser) {
+    return { error: 'Este convite já não está disponível.' }
+  }
+
+  // Enforce owner-defined guest limit on the server so guests cannot pick extra companions
+  const eventInfo = giftContent.eventInfo
+  const maxGuests = Math.max(1, Math.min(11, Number(eventInfo?.maxGuestsPerInvite ?? 1)))
+  const lockCompanions = eventInfo?.lockCompanions !== false && gift.package_slug === 'premium'
+    ? true
+    : Boolean(eventInfo?.lockCompanions)
+
+  const maxAllowedCompanions = Math.max(0, maxGuests - 1)
+  const finalCompanions = parsed.data.attending
+    ? lockCompanions
+      ? maxAllowedCompanions
+      : Math.min(parsed.data.companions, maxAllowedCompanions > 0 ? maxAllowedCompanions : 10)
+    : 0
 
   const { error } = await supabase.from('wedding_rsvps').insert({
     gift_id: gift.id,
     guest_name: parsed.data.guestName,
     attending: parsed.data.attending,
-    companions: parsed.data.attending ? parsed.data.companions : 0,
+    companions: finalCompanions,
     message: parsed.data.message || null,
   })
 
@@ -457,7 +482,7 @@ export async function submitWeddingRsvp(
   }
 
   revalidatePath(`/p/${giftSlug}`)
-  const totalPeople = parsed.data.attending ? 1 + parsed.data.companions : 0
+  const totalPeople = parsed.data.attending ? 1 + finalCompanions : 0
   return {
     ok: parsed.data.attending
       ? `Presença confirmada para ${parsed.data.guestName} (${totalPeople} ${totalPeople === 1 ? 'pessoa' : 'pessoas'}). Até ao grande dia!`
@@ -571,10 +596,37 @@ export async function adminSignOut() {
 }
 
 export async function deleteGift(giftId: string) {
-  const { supabase } = await requireUser()
+  const { supabase, user } = await requireUser()
   if (!z.uuid().safeParse(giftId).success) redirect('/conta')
-  await supabase.from('gifts').delete().eq('id', giftId)
+
+  // Soft-delete for users: hides from /conta and /p/[slug], keeps full record visible in /admin for control
+  const { data: gift } = await supabase
+    .from('gifts')
+    .select('id, user_id, slug, content')
+    .eq('id', giftId)
+    .single()
+
+  if (gift && gift.user_id === user.id) {
+    const currentContent = (gift.content && typeof gift.content === 'object' ? gift.content : {}) as Record<
+      string,
+      unknown
+    >
+    await supabase
+      .from('gifts')
+      .update({
+        content: {
+          ...currentContent,
+          deletedByUser: true,
+          deletedByUserAt: new Date().toISOString(),
+        },
+      })
+      .eq('id', giftId)
+
+    revalidatePath(`/p/${gift.slug}`)
+  }
+
   revalidatePath('/conta')
+  revalidatePath('/admin')
   redirect('/conta?apagado=1')
 }
 
@@ -789,10 +841,15 @@ export async function adminUpdateGift(
     nextMusic = musicResult.data
   }
 
-  const nextContent = {
+  const restoreForUser = formData.get('restoreForUser') === 'true' || formData.get('restoreForUser') === 'on'
+  const nextContent: Record<string, unknown> = {
     ...existingContent,
     ...parsed.data,
     music: nextMusic,
+  }
+  if (restoreForUser) {
+    nextContent.deletedByUser = false
+    delete nextContent.deletedByUserAt
   }
 
   if (hasServiceRole) {

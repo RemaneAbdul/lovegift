@@ -29,7 +29,9 @@ export default async function GiftEditorPage({ params }: { params: Promise<{ id:
     .eq('id', id)
     .single()
 
-  if (!giftData || giftData.user_id !== user.id) notFound()
+  if (!giftData || giftData.user_id !== user.id || (giftData.content as { deletedByUser?: boolean } | null)?.deletedByUser) {
+    notFound()
+  }
   const gift = giftData as GiftRecord
 
   const { data: paymentRows } = await supabase
@@ -47,10 +49,11 @@ export default async function GiftEditorPage({ params }: { params: Promise<{ id:
   const template = getTemplate(gift.template_slug)
   const pkg = packages.find((p) => p.slug === gift.package_slug) ?? packages[0]
   const isWedding = gift.package_slug === 'wedding'
+  const supportsRsvp = isWedding || gift.package_slug === 'premium'
 
   let rsvps: WeddingRsvpRecord[] = []
   let rsvpSetupPending = false
-  if (isWedding) {
+  if (supportsRsvp) {
     const { data: rsvpData, error: rsvpError } = await supabase
       .from('wedding_rsvps')
       .select('id, gift_id, guest_name, attending, companions, message, created_at')
@@ -99,7 +102,7 @@ export default async function GiftEditorPage({ params }: { params: Promise<{ id:
         hasMusic={pkg.limits.music}
         hasCountdown={pkg.limits.countdown}
         hasQrCode={pkg.limits.qrCode}
-        isWedding={isWedding}
+        isWedding={supportsRsvp}
         isPaid={isPaid}
         latestPayment={latestPayment}
         rsvps={rsvps}

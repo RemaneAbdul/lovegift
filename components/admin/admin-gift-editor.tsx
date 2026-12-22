@@ -92,6 +92,15 @@ export function AdminGiftEditor({ gift }: { gift: GiftRecord }) {
         </div>
       )}
 
+      {gift.content?.deletedByUser && (
+        <label className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          <span>
+            <strong>Presente apagado pelo utilizador.</strong> Marca esta opção para restaurá-lo na conta do cliente.
+          </span>
+          <input type="checkbox" name="restoreForUser" className="size-5 shrink-0 accent-primary" />
+        </label>
+      )}
+
       {gift.content?.musicRequest && (
         <div className="rounded-2xl border border-gold/50 bg-gold/10 px-4 py-3 text-xs">
           <strong className="text-primary">Pedido de música do cliente:</strong>{' '}

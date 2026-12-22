@@ -95,6 +95,8 @@ export const giftEventInfoSchema = z.object({
     .transform((v) => (v && v.length > 0 ? v : undefined)),
   dressCode: text(160).optional(),
   program: z.array(giftTimelineItemSchema).max(20).optional(),
+  maxGuestsPerInvite: z.coerce.number().int().min(1).max(11).optional(),
+  lockCompanions: z.boolean().optional(),
 })
 
 export const giftContentSchema = z.object({

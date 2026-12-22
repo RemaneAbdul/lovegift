@@ -29,10 +29,36 @@ export const GiftMusicPlayer = forwardRef<
   const ctxRef = useRef<AudioContext | null>(null)
   const timerRef = useRef<number | null>(null)
   const stopFlagRef = useRef(true)
+  const shouldPlayLinkRef = useRef(false)
 
   const mode = music?.mode ?? 'none'
   const libraryTrack = mode === 'library' ? getLibraryTrack(music?.trackId) : undefined
   const parsedLink = mode === 'link' ? parseAuthorizedMusicLink(music?.url) : null
+
+  const getOrCreateAudioContext = useCallback(() => {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    if (!AudioCtx) return null
+    if (!ctxRef.current || ctxRef.current.state === 'closed') {
+      ctxRef.current = new AudioCtx()
+    }
+    const ctx = ctxRef.current
+    // Required on iPhone Safari: unlock AudioContext synchronously inside a user gesture
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {})
+    }
+    try {
+      const buffer = ctx.createBuffer(1, 1, 22050)
+      const source = ctx.createBufferSource()
+      source.buffer = buffer
+      source.connect(ctx.destination)
+      source.start(0)
+    } catch {
+      // Ignore unlock errors on older browsers
+    }
+    return ctx
+  }, [])
 
   const stopSynth = useCallback(() => {
     stopFlagRef.current = true
@@ -40,30 +66,24 @@ export const GiftMusicPlayer = forwardRef<
       window.clearTimeout(timerRef.current)
       timerRef.current = null
     }
-    if (ctxRef.current) {
-      ctxRef.current.close().catch(() => {})
-      ctxRef.current = null
+    if (ctxRef.current && ctxRef.current.state === 'running') {
+      ctxRef.current.suspend().catch(() => {})
     }
   }, [])
 
   const startSynth = useCallback(() => {
     if (!libraryTrack) return
-    stopSynth()
     stopFlagRef.current = false
-
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-    if (!AudioCtx) return
-
-    const ctx = new AudioCtx()
-    ctxRef.current = ctx
-    if (ctx.state === 'suspended') {
-      ctx.resume().catch(() => {})
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current)
+      timerRef.current = null
     }
 
+    const ctx = getOrCreateAudioContext()
+    if (!ctx) return
+
     const master = ctx.createGain()
-    master.gain.setValueAtTime(0.14, ctx.currentTime)
+    master.gain.setValueAtTime(0.18, ctx.currentTime)
     master.connect(ctx.destination)
 
     const beatSec = 60 / libraryTrack.bpm
@@ -73,14 +93,18 @@ export const GiftMusicPlayer = forwardRef<
 
     const scheduleLoop = () => {
       if (stopFlagRef.current || !ctxRef.current) return
-      const startTime = ctx.currentTime + 0.05
+      const activeCtx = ctxRef.current
+      if (activeCtx.state === 'suspended') {
+        activeCtx.resume().catch(() => {})
+      }
+      const startTime = activeCtx.currentTime + 0.04
 
       let mTime = startTime
       for (const [midi, beats] of libraryTrack.melody) {
         const dur = beats * beatSec
         if (midi > 0) {
-          const osc = ctx.createOscillator()
-          const gain = ctx.createGain()
+          const osc = activeCtx.createOscillator()
+          const gain = activeCtx.createGain()
           osc.type = libraryTrack.waveform
           osc.frequency.setValueAtTime(midiToFreq(midi), mTime)
 
@@ -100,8 +124,8 @@ export const GiftMusicPlayer = forwardRef<
       for (const [midi, beats] of libraryTrack.bass) {
         const dur = beats * beatSec
         if (midi > 0) {
-          const osc = ctx.createOscillator()
-          const gain = ctx.createGain()
+          const osc = activeCtx.createOscillator()
+          const gain = activeCtx.createGain()
           osc.type = 'sine'
           osc.frequency.setValueAtTime(midiToFreq(midi), bTime)
 
@@ -124,37 +148,39 @@ export const GiftMusicPlayer = forwardRef<
     }
 
     scheduleLoop()
-  }, [libraryTrack, stopSynth])
+  }, [libraryTrack, getOrCreateAudioContext])
 
-  const sendYouTubeCommand = useCallback((func: 'playVideo' | 'pauseVideo') => {
+  const sendYouTubeCommand = useCallback((func: 'playVideo' | 'pauseVideo' | 'unMute') => {
     try {
-      iframeRef.current?.contentWindow?.postMessage(
-        JSON.stringify({ event: 'command', func, args: [] }),
-        '*',
-      )
+      const win = iframeRef.current?.contentWindow
+      if (!win) return
+      win.postMessage(JSON.stringify({ event: 'listening' }), '*')
+      win.postMessage(JSON.stringify({ event: 'command', func, args: [] }), '*')
     } catch {
-      // Ignore cross-origin postMessage errors
+      // Ignore cross-origin errors
     }
   }, [])
 
-  // Executes synchronously inside the "Abrir presente" click handler so mobile/iPhone Safari permits autoplay
+  // Runs synchronously inside the "Abrir presente" click/tap handler (crucial for iPhone Safari & Android Chrome)
   const playNow = useCallback(() => {
     if (mode === 'library' && libraryTrack) {
       startSynth()
       setPlaying(true)
     } else if (mode === 'device' && audioRef.current) {
-      audioRef.current
-        .play()
+      const el = audioRef.current
+      el.muted = false
+      el.volume = 1
+      if (el.readyState === 0) el.load()
+      el.play()
         .then(() => setPlaying(true))
         .catch(() => setPlaying(false))
     } else if (mode === 'link' && parsedLink) {
+      shouldPlayLinkRef.current = true
+      setLinkActive(true)
+      setPlaying(true)
       if (parsedLink.provider === 'youtube') {
-        setLinkActive(true)
-        setPlaying(true)
+        sendYouTubeCommand('unMute')
         sendYouTubeCommand('playVideo')
-      } else {
-        setLinkActive(true)
-        setPlaying(true)
       }
     }
   }, [mode, libraryTrack, parsedLink, startSynth, sendYouTubeCommand])
@@ -163,12 +189,17 @@ export const GiftMusicPlayer = forwardRef<
 
   useEffect(() => {
     return () => {
-      stopSynth()
+      stopFlagRef.current = true
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current)
+      if (ctxRef.current) {
+        ctxRef.current.close().catch(() => {})
+        ctxRef.current = null
+      }
       if (audioRef.current) {
         audioRef.current.pause()
       }
     }
-  }, [stopSynth])
+  }, [])
 
   if (mode === 'none') return null
   if (mode === 'library' && !libraryTrack) return null
@@ -193,12 +224,15 @@ export const GiftMusicPlayer = forwardRef<
     }
 
     if (mode === 'device' && audioRef.current) {
+      const el = audioRef.current
       if (playing) {
-        audioRef.current.pause()
+        el.pause()
         setPlaying(false)
       } else {
-        audioRef.current
-          .play()
+        el.muted = false
+        el.volume = 1
+        if (el.readyState === 0) el.load()
+        el.play()
           .then(() => setPlaying(true))
           .catch(() => setPlaying(false))
       }
@@ -207,20 +241,23 @@ export const GiftMusicPlayer = forwardRef<
 
     if (mode === 'link' && parsedLink) {
       if (!linkActive) {
+        shouldPlayLinkRef.current = true
         setLinkActive(true)
         setPlaying(true)
         return
       }
       if (parsedLink.provider === 'youtube') {
         if (playing) {
+          shouldPlayLinkRef.current = false
           sendYouTubeCommand('pauseVideo')
           setPlaying(false)
         } else {
+          shouldPlayLinkRef.current = true
+          sendYouTubeCommand('unMute')
           sendYouTubeCommand('playVideo')
           setPlaying(true)
         }
       } else {
-        // Spotify embeds don't expose play/pause postMessage without visible iframe, so toggle link audio mount
         setLinkActive(false)
         setPlaying(false)
       }
@@ -241,18 +278,26 @@ export const GiftMusicPlayer = forwardRef<
         />
       )}
 
-      {/* Visually hidden audio-only embed for YouTube/Spotify so the video/player NEVER covers the gift */}
+      {/* Kept inside the viewport (tiny 2x2 transparent) so mobile Safari/Chrome don't throttle off-screen iframes */}
       {mode === 'link' && parsedLink && linkActive && (
         <iframe
           ref={iframeRef}
           title={displayTitle}
           src={parsedLink.embedUrl}
-          width={1}
-          height={1}
+          width={2}
+          height={2}
           tabIndex={-1}
           aria-hidden="true"
+          onLoad={() => {
+            if (parsedLink.provider === 'youtube' && shouldPlayLinkRef.current) {
+              window.setTimeout(() => {
+                sendYouTubeCommand('unMute')
+                sendYouTubeCommand('playVideo')
+              }, 250)
+            }
+          }}
           allow="autoplay; encrypted-media; picture-in-picture"
-          className="pointer-events-none fixed -left-[9999px] size-px opacity-0"
+          className="pointer-events-none fixed right-0 bottom-0 size-0.5 border-0 opacity-[0.01]"
         />
       )}
 
@@ -284,14 +329,13 @@ export const GiftMusicPlayer = forwardRef<
         <span className="truncate">{displayTitle}</span>
       </button>
 
-      {/* Discreet link icon for Spotify (since browsers may require opening Spotify directly for playback) */}
-      {mode === 'link' && parsedLink?.provider === 'spotify' && (
+      {mode === 'link' && (parsedLink?.provider === 'spotify' || parsedLink?.provider === 'youtube') && (
         <a
           href={parsedLink.openUrl}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label={`Ouvir ${displayTitle} no Spotify`}
-          title="Abrir no Spotify"
+          aria-label={`Abrir ${displayTitle} no ${parsedLink.label}`}
+          title={`Abrir no ${parsedLink.label}`}
           className="inline-flex size-10 shrink-0 items-center justify-center rounded-full shadow-lg transition active:scale-95"
           style={{ backgroundColor: surface, color: primary }}
         >

@@ -48,7 +48,7 @@ export default async function ContaPage({
     .eq('user_id', user.id)
     .order('updated_at', { ascending: false })
 
-  const gifts = (data ?? []) as GiftRecord[]
+  const gifts = ((data ?? []) as GiftRecord[]).filter((g) => !g.content?.deletedByUser)
   const unpaidGift = gifts.find((g) => g.status === 'draft' || g.status === 'pending_payment')
   const publishedCount = gifts.filter((g) => g.status === 'published').length
 

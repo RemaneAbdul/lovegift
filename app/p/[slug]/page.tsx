@@ -17,7 +17,9 @@ async function getPublishedGift(slug: string): Promise<GiftRecord | null> {
     .eq('status', 'published')
     .maybeSingle()
 
-  return (data ?? null) as GiftRecord | null
+  const gift = (data ?? null) as GiftRecord | null
+  if (gift?.content?.deletedByUser) return null
+  return gift
 }
 
 async function getRsvpSummary(slug: string): Promise<WeddingRsvpSummary | null> {
@@ -63,7 +65,8 @@ export default async function PublicGiftPage({ params }: { params: Promise<{ slu
 
   const template = getTemplate(gift.template_slug) ?? templates[0]
   const isWedding = gift.package_slug === 'wedding'
-  const rsvpSummary = isWedding ? await getRsvpSummary(gift.slug) : null
+  const supportsRsvp = isWedding || gift.package_slug === 'premium'
+  const rsvpSummary = supportsRsvp ? await getRsvpSummary(gift.slug) : null
 
   return (
     <GiftExperience
@@ -71,7 +74,7 @@ export default async function PublicGiftPage({ params }: { params: Promise<{ slu
       theme={template.theme}
       effects={template.effects}
       giftSlug={gift.slug}
-      isWedding={isWedding}
+      isWedding={supportsRsvp}
       rsvpSummary={rsvpSummary}
     />
   )

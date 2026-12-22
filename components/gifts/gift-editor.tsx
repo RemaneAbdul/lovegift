@@ -411,6 +411,8 @@ export function GiftEditor({
 
   const eventInfoPayload: GiftEventInfo = {
     ...eventInfo,
+    maxGuestsPerInvite: eventInfo.maxGuestsPerInvite ?? 1,
+    lockCompanions: eventInfo.lockCompanions ?? true,
     program: program.filter((item) => item.time.trim() && item.title.trim()),
   }
 
@@ -1026,6 +1028,50 @@ export function GiftEditor({
                   className="size-5 accent-primary"
                 />
               </label>
+
+              {rsvpEnabled && (
+                <div className="grid gap-3 rounded-xl border border-primary/15 bg-secondary/30 p-3.5 sm:grid-cols-2">
+                  <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
+                    Número de convidados por convite
+                    <select
+                      value={eventInfo.maxGuestsPerInvite ?? 1}
+                      onChange={(e) =>
+                        setEventInfo((prev) => ({
+                          ...prev,
+                          maxGuestsPerInvite: Number(e.target.value),
+                        }))
+                      }
+                      className={inputClass}
+                    >
+                      {Array.from({ length: 11 }, (_, idx) => {
+                        const n = idx + 1
+                        return (
+                          <option key={n} value={n}>
+                            {n === 1 ? '1 pessoa (apenas o convidado)' : `${n} pessoas (convidado + ${n - 1})`}
+                          </option>
+                        )
+                      })}
+                    </select>
+                  </label>
+
+                  <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-border bg-card px-3.5 py-2.5 text-xs">
+                    <span className="font-medium text-foreground">
+                      Impedir convidados de escolher acompanhantes (valor fixo)
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={eventInfo.lockCompanions ?? true}
+                      onChange={(e) =>
+                        setEventInfo((prev) => ({
+                          ...prev,
+                          lockCompanions: e.target.checked,
+                        }))
+                      }
+                      className="size-5 shrink-0 accent-primary"
+                    />
+                  </label>
+                </div>
+              )}
             </div>
           </>
         )}

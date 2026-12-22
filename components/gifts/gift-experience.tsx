@@ -573,6 +573,8 @@ export function GiftExperience({
                   text={effectiveTheme.text}
                   summary={rsvpSummary}
                   isDemo={isDemo || !giftSlug}
+                  maxGuestsPerInvite={event?.maxGuestsPerInvite ?? 1}
+                  lockCompanions={Boolean(event?.lockCompanions)}
                 />
               </motion.section>
             )}

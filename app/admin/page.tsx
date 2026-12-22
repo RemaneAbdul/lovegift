@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { AlertTriangle, CheckCircle2, Edit3, ExternalLink, LogOut, ShieldCheck } from 'lucide-react'
 import { AdminDeleteGiftButton } from '@/components/admin/admin-delete-gift-button'
 import { AdminPaymentActions } from '@/components/admin/payment-actions'
+import { AdminRefreshButton } from '@/components/admin/admin-refresh-button'
 import { AdminSqlNotice } from '@/components/admin/admin-sql-notice'
 import { Button } from '@/components/ui/button'
 import { formatPrice, paymentAccounts } from '@/config/site'
@@ -45,6 +46,7 @@ type AdminGiftRow = {
   title: string
   recipient_name: string
   sender_name: string
+  deleted_by_user?: boolean
   created_at: string
   updated_at: string
   published_at: string | null
@@ -127,16 +129,17 @@ export default async function AdminPage({
 
     if (!giftsRes.error) {
       giftRows = (giftsRes.data ?? []).map((g) => {
-        const c = (g.content && typeof g.content === 'object' ? g.content : {}) as Record<string, string>
+        const c = (g.content && typeof g.content === 'object' ? g.content : {}) as Record<string, unknown>
         return {
           id: g.id,
           slug: g.slug,
           template_slug: g.template_slug,
           package_slug: g.package_slug,
           status: g.status as GiftStatus,
-          title: c.title || g.template_slug,
-          recipient_name: c.recipientName || '',
-          sender_name: c.senderName || '',
+          title: String(c.title || g.template_slug),
+          recipient_name: String(c.recipientName || ''),
+          sender_name: String(c.senderName || ''),
+          deleted_by_user: Boolean(c.deletedByUser),
           created_at: g.created_at,
           updated_at: g.updated_at,
           published_at: g.published_at,
@@ -202,7 +205,8 @@ export default async function AdminPage({
             <ShieldCheck className="size-5 text-gold" aria-hidden="true" />
             <span className="font-serif text-xl font-semibold tracking-wide">LOVEGIFT Admin</span>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <AdminRefreshButton />
             <span className="hidden text-xs opacity-80 sm:inline">{user.email}</span>
             <form action={adminSignOut}>
               <Button
@@ -456,6 +460,11 @@ export default async function AdminPage({
                       <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${giftBadgeClass[g.status]}`}>
                         {statusLabels[g.status]}
                       </span>
+                      {g.deleted_by_user && (
+                        <span className="rounded-full bg-destructive/15 px-2.5 py-0.5 text-xs font-semibold text-destructive">
+                          Apagado pelo utilizador
+                        </span>
+                      )}
                       <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
                         {g.package_slug}
                       </span>

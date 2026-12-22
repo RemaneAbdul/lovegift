@@ -13,6 +13,8 @@ export function WeddingRsvpForm({
   text,
   summary,
   isDemo = false,
+  maxGuestsPerInvite = 1,
+  lockCompanions = false,
 }: {
   giftSlug?: string
   primary: string
@@ -21,9 +23,13 @@ export function WeddingRsvpForm({
   text: string
   summary?: WeddingRsvpSummary | null
   isDemo?: boolean
+  maxGuestsPerInvite?: number
+  lockCompanions?: boolean
 }) {
   const [attending, setAttending] = useState<'yes' | 'no'>('yes')
   const [demoDone, setDemoDone] = useState(false)
+  const fixedGuests = Math.max(1, Math.min(11, maxGuestsPerInvite))
+  const fixedCompanions = Math.max(0, fixedGuests - 1)
 
   const boundAction = giftSlug ? submitWeddingRsvp.bind(null, giftSlug) : async () => ({ ok: 'Resposta de demonstração registada!' })
   const [state, action, pending] = useActionState<ActionState, FormData>(boundAction, undefined)
@@ -142,21 +148,34 @@ export function WeddingRsvpForm({
           </label>
 
           {attending === 'yes' && (
-            <label className="flex flex-col gap-1.5 text-sm font-medium">
-              Número de acompanhantes (além de ti)
-              <select
-                name="companions"
-                defaultValue="0"
-                style={inputStyle}
-                className="h-12 w-full rounded-xl border px-3.5 text-base outline-none focus:ring-2"
+            lockCompanions ? (
+              <div
+                className="flex items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-sm"
+                style={{ borderColor: `${primary}33`, backgroundColor: `${primary}0d` }}
               >
-                {Array.from({ length: 11 }, (_, n) => (
-                  <option key={n} value={n} style={{ color: '#29232a', backgroundColor: '#ffffff' }}>
-                    {n === 0 ? 'Apenas eu (0 acompanhantes)' : `${n} ${n === 1 ? 'acompanhante' : 'acompanhantes'}`}
-                  </option>
-                ))}
-              </select>
-            </label>
+                <input type="hidden" name="companions" value={fixedCompanions} />
+                <span className="font-medium">Número de lugares reservados</span>
+                <strong className="rounded-full px-3 py-0.5 text-xs font-semibold" style={{ backgroundColor: primary, color: surface }}>
+                  {fixedGuests} {fixedGuests === 1 ? 'pessoa' : 'pessoas'}
+                </strong>
+              </div>
+            ) : (
+              <label className="flex flex-col gap-1.5 text-sm font-medium">
+                Número de acompanhantes (além de ti)
+                <select
+                  name="companions"
+                  defaultValue="0"
+                  style={inputStyle}
+                  className="h-12 w-full rounded-xl border px-3.5 text-base outline-none focus:ring-2"
+                >
+                  {Array.from({ length: fixedGuests > 1 ? fixedGuests : 11 }, (_, n) => (
+                    <option key={n} value={n} style={{ color: '#29232a', backgroundColor: '#ffffff' }}>
+                      {n === 0 ? 'Apenas eu (0 acompanhantes)' : `${n} ${n === 1 ? 'acompanhante' : 'acompanhantes'}`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )
           )}
 
           <label className="flex flex-col gap-1.5 text-sm font-medium">
