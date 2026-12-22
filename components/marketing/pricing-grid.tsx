@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils'
 
 export function PricingGrid() {
   return (
-    <ul className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
+    <ul className="mx-auto grid max-w-xl gap-5">
       {packages.map((p) => (
         <li
           key={p.slug}
