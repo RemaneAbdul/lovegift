@@ -453,23 +453,6 @@ export function GiftEditor({
           <p className="text-[11px] text-muted-foreground">As músicas da biblioteca são disponibilizadas por fontes externas com licenças indicadas. A reprodução depende da disponibilidade dessas fontes.</p>
         </div>
 
-        <div className="flex flex-col gap-2 border-t border-border pt-3">
-          <label className="text-sm font-semibold" htmlFor="gift-music-link">YouTube ou link de áudio</label>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <input id="gift-music-link" type="url" inputMode="url" value={musicLink} onChange={(e) => setMusicLink(e.target.value)} placeholder="Cola aqui o link de uma música do YouTube ou um MP3" className={inputClass} />
-            <Button type="button" variant="outline" onClick={addMusicByLink} disabled={!musicLink.trim()} className="shrink-0">Usar link</Button>
-          </div>
-          <p className="text-xs text-muted-foreground">Aceitamos links de vídeos, Shorts e YouTube Music. O YouTube aparece num pequeno leitor dentro do presente. Também podes usar links HTTPS directos para ficheiros MP3/M4A. Outros serviços podem não permitir incorporação.</p>
-        </div>
-
-        <div className="flex flex-col gap-2 border-t border-border pt-3">
-          <label className="text-sm font-semibold">Carregar música do dispositivo</label>
-          <p className="text-xs text-muted-foreground">Continua disponível em Android, iPhone e computador. No iPhone, escolhe o ficheiro através da aplicação Ficheiros.</p>
-          <label className="inline-flex h-10 w-fit cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-medium hover:bg-muted">
-            {uploadingMusic ? <Loader2 className="size-4 animate-spin" /> : <Music className="size-4" />}{uploadingMusic ? "A carregar música..." : "Escolher ficheiro"}
-            <input type="file" accept="audio/mpeg,audio/mp4,audio/aac,audio/ogg,audio/wav,audio/webm,.mp3,.m4a,.aac,.ogg,.wav,.webm" disabled={uploadingMusic} onChange={handleMusicChange} className="sr-only" />
-          </label>
-        </div>
         {musicUrl ? <div className="flex flex-col gap-2 rounded-xl border border-primary/20 bg-card p-3"><p className="text-xs font-medium text-primary">Música seleccionada — pré-visualização</p>{(() => { const parsed = (() => { try { return new URL(musicUrl) } catch { return null } })(); const host = parsed?.hostname.toLowerCase().replace(/^www\\./, '') ?? ''; let id = host === 'youtu.be' ? parsed?.pathname.split('/').filter(Boolean)[0] : (host === 'youtube.com' || host === 'm.youtube.com' || host === 'music.youtube.com') ? (parsed?.pathname === '/watch' ? parsed.searchParams.get('v') : parsed?.pathname.split('/')[2]) : null; return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? <iframe title="Pré-visualização da música do YouTube" src={`https://www.youtube-nocookie.com/embed/${id}`} className="aspect-video w-full rounded-lg" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen /> : <audio controls preload="none" src={musicUrl} className="w-full" /> })()}<button type="button" onClick={() => setMusicUrl("")} className="self-start text-xs font-medium text-destructive hover:underline">Remover música</button></div> : <p className="text-xs text-muted-foreground">Ainda não foi adicionada música. A opção é facultativa.</p>}
       </section>
 
