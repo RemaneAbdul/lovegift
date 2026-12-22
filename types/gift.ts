@@ -14,6 +14,7 @@ export type GiftContent = {
   signature: string
   closingMessage: string
   musicUrl?: string
+  musicRequest?: string
   specialDate?: string
   counterLabel?: string
   counterMode?: 'since' | 'until'
