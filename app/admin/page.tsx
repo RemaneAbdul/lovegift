@@ -99,6 +99,7 @@ export default async function AdminPage() {
 
   const pendingRows = rows.filter((r) => r.status === 'pending')
   const paidRows = rows.filter((r) => r.status === 'paid')
+  const failedRows = rows.filter((r) => r.status === 'failed')
   const orderedRows = [...pendingRows, ...paidRows, ...failedRows]
   const pendingTotal = pendingRows.reduce((sum, r) => sum + r.amount_mzn, 0)
   const paidTotal = paidRows.reduce((sum, r) => sum + r.amount_mzn, 0)
@@ -200,7 +201,7 @@ export default async function AdminPage() {
                       {row.status === 'pending' ? 'Pagamentos pendentes de confirmação' : row.status === 'paid' ? 'Pagamentos confirmados' : 'Pagamentos recusados'}
                     </h2>
                     <span className="text-xs text-muted-foreground">
-                      {row.status === 'pending' ? pendingRows.length : row.status === 'paid' ? paidRows.length : rows.filter((item) => item.status === 'failed').length}
+                      {row.status === 'pending' ? pendingRows.length : row.status === 'paid' ? paidRows.length : failedRows.length}
                     </span>
                   </div>
                 )}
