@@ -131,8 +131,8 @@ export async function signUp(_prev: ActionState, formData: FormData): Promise<Ac
 export async function createGift(formData: FormData) {
   const { supabase, user } = await requireUser()
   const template = getTemplate(String(formData.get('template') ?? ''))
-  const pkg = packageSlugSchema.safeParse(formData.get('package') ?? template?.tier)
-  if (!template || !pkg.success) redirect('/conta?erro=modelo')
+  if (!template) redirect('/conta?erro=modelo')
+  const packageSlug = 'basico' as const
 
   // 1 gift per payment: block creating a new draft while an unpaid gift exists
   const { data: unpaid } = await supabase
@@ -152,7 +152,7 @@ export async function createGift(formData: FormData) {
 
   const { data, error } = await supabase
     .from('gifts')
-    .insert({ template_slug: template.slug, package_slug: pkg.data, content: { ...starter, photos: [] } })
+    .insert({ template_slug: template.slug, package_slug: packageSlug, content: { ...starter, photos: [] } })
     .select('id')
     .single()
 
