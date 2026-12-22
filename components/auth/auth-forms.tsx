@@ -1,8 +1,8 @@
 'use client'
 
 import Link from 'next/link'
-import { useActionState } from 'react'
-import { AlertCircle, CheckCircle2, Loader2 } from 'lucide-react'
+import { useActionState, useState } from 'react'
+import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { signIn, signUp, type ActionState } from '@/lib/gifts/actions'
 
@@ -48,6 +48,7 @@ export function LoginForm({
   initialError?: string
 }) {
   const [state, action, pending] = useActionState(signIn, undefined)
+  const [showPassword, setShowPassword] = useState(false)
 
   const signupParams = new URLSearchParams()
   if (modelo) signupParams.set('modelo', modelo)
@@ -76,15 +77,12 @@ export function LoginForm({
 
       <label className="flex flex-col gap-1.5 text-sm font-medium text-foreground">
         Palavra-passe
-        <input
-          name="password"
-          type="password"
-          required
-          minLength={6}
-          autoComplete="current-password"
-          placeholder="••••••••"
-          className={inputClass}
-        />
+        <span className="relative">
+          <input name="password" type={showPassword ? 'text' : 'password'} required minLength={6} autoComplete="current-password" placeholder="••••••••" className={inputClass + ' pr-12'} />
+          <button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'} aria-pressed={showPassword} className="absolute inset-y-0 right-3 inline-flex items-center text-muted-foreground hover:text-primary">
+            {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+          </button>
+        </span>
       </label>
 
       <Button type="submit" disabled={pending} className="mt-2 h-11 rounded-full text-sm font-semibold">
@@ -110,6 +108,7 @@ export function SignupForm({
   pacote?: string
 }) {
   const [state, action, pending] = useActionState(signUp, undefined)
+  const [showPassword, setShowPassword] = useState(false)
 
   const loginParams = new URLSearchParams()
   if (modelo) loginParams.set('modelo', modelo)
@@ -151,15 +150,12 @@ export function SignupForm({
 
       <label className="flex flex-col gap-1.5 text-sm font-medium text-foreground">
         Palavra-passe
-        <input
-          name="password"
-          type="password"
-          required
-          minLength={6}
-          autoComplete="new-password"
-          placeholder="Mínimo 6 caracteres"
-          className={inputClass}
-        />
+        <span className="relative">
+          <input name="password" type={showPassword ? 'text' : 'password'} required minLength={6} autoComplete="new-password" placeholder="Mínimo 6 caracteres" className={inputClass + ' pr-12'} />
+          <button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'} aria-pressed={showPassword} className="absolute inset-y-0 right-3 inline-flex items-center text-muted-foreground hover:text-primary">
+            {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+          </button>
+        </span>
       </label>
 
       <Button type="submit" disabled={pending} className="mt-2 h-11 rounded-full text-sm font-semibold">
