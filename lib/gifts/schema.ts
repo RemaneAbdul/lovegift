@@ -26,7 +26,7 @@ export const giftContentSchema = z.object({
   signature: text(80),
   closingMessage: text(300),
   videos: z.array(z.object({ src: z.string().url().max(1000), caption: text(140).optional() })).max(3).optional(),
-  musicUrl: z.string().trim().max(1000).url('Ficheiro de música inválido').optional().or(z.literal('')),
+  musicUrl: z.string().trim().max(1000).url('Link de música inválido').refine((value) => value.startsWith('https://'), 'O link de música deve usar HTTPS.').optional().or(z.literal('')),
   specialDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
