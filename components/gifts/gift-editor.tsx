@@ -229,12 +229,12 @@ export function GiftEditor({
       const parsed = new URL(raw)
       if (parsed.protocol !== 'https:') throw new Error('O link deve utilizar HTTPS.')
 
-      const host = parsed.hostname.toLowerCase().replace(/^www\\./, '')
+      const host = parsed.hostname.toLowerCase().replace(/^www\./, '')
       let videoId: string | null = null
       if (host === 'youtu.be') videoId = parsed.pathname.split('/').filter(Boolean)[0] ?? null
       if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'music.youtube.com') {
         if (parsed.pathname === '/watch') videoId = parsed.searchParams.get('v')
-        else if (/^\\/(shorts|embed|live)\\//.test(parsed.pathname)) videoId = parsed.pathname.split('/')[2] ?? null
+        else if (/^\/(shorts|embed|live)\//.test(parsed.pathname)) videoId = parsed.pathname.split('/')[2] ?? null
       }
 
       if (videoId) {
@@ -453,7 +453,7 @@ export function GiftEditor({
           <p className="text-[11px] text-muted-foreground">As músicas da biblioteca são disponibilizadas por fontes externas com licenças indicadas. A reprodução depende da disponibilidade dessas fontes.</p>
         </div>
 
-        {musicUrl ? <div className="flex flex-col gap-2 rounded-xl border border-primary/20 bg-card p-3"><p className="text-xs font-medium text-primary">Música seleccionada — pré-visualização</p>{(() => { const parsed = (() => { try { return new URL(musicUrl) } catch { return null } })(); const host = parsed?.hostname.toLowerCase().replace(/^www\\./, '') ?? ''; let id = host === 'youtu.be' ? parsed?.pathname.split('/').filter(Boolean)[0] : (host === 'youtube.com' || host === 'm.youtube.com' || host === 'music.youtube.com') ? (parsed?.pathname === '/watch' ? parsed.searchParams.get('v') : parsed?.pathname.split('/')[2]) : null; return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? <iframe title="Pré-visualização da música do YouTube" src={`https://www.youtube-nocookie.com/embed/${id}`} className="aspect-video w-full rounded-lg" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen /> : <audio controls preload="none" src={musicUrl} className="w-full" /> })()}<button type="button" onClick={() => setMusicUrl("")} className="self-start text-xs font-medium text-destructive hover:underline">Remover música</button></div> : <p className="text-xs text-muted-foreground">Ainda não foi adicionada música. A opção é facultativa.</p>}
+        {musicUrl ? <div className="flex flex-col gap-2 rounded-xl border border-primary/20 bg-card p-3"><p className="text-xs font-medium text-primary">Música seleccionada — pré-visualização</p>{(() => { const parsed = (() => { try { return new URL(musicUrl) } catch { return null } })(); const host = parsed?.hostname.toLowerCase().replace(/^www\./, '') ?? ''; let id = host === 'youtu.be' ? parsed?.pathname.split('/').filter(Boolean)[0] : (host === 'youtube.com' || host === 'm.youtube.com' || host === 'music.youtube.com') ? (parsed?.pathname === '/watch' ? parsed.searchParams.get('v') : parsed?.pathname.split('/')[2]) : null; return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? <iframe title="Pré-visualização da música do YouTube" src={`https://www.youtube-nocookie.com/embed/${id}`} className="aspect-video w-full rounded-lg" allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen /> : <audio controls preload="none" src={musicUrl} className="w-full" /> })()}<button type="button" onClick={() => setMusicUrl("")} className="self-start text-xs font-medium text-destructive hover:underline">Remover música</button></div> : <p className="text-xs text-muted-foreground">Ainda não foi adicionada música. A opção é facultativa.</p>}
       </section>
 
       <form action={action} className="flex flex-col gap-5">
