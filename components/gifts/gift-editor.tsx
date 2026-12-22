@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import Image from 'next/image'
 import { useActionState, useEffect, useState } from 'react'
 import {
   AlertCircle,
@@ -266,9 +267,12 @@ export function GiftEditor({
                 key={photo.src}
                 className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3 sm:flex-row sm:items-center"
               >
-                <img
+                <Image
                   src={photo.src}
                   alt={photo.caption || `Foto ${index + 1}`}
+                  width={80}
+                  height={80}
+                  sizes="80px"
                   className="size-20 shrink-0 rounded-lg bg-muted object-cover"
                 />
                 <div className="flex flex-1 flex-col gap-1.5">
