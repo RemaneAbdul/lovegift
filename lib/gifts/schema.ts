@@ -45,6 +45,8 @@ export const mzPhoneSchema = z
   .transform((v) => (v.length === 9 ? `258${v}` : v))
   .pipe(z.string().regex(/^258(8[2-7])\d{7}$/, 'Número moçambicano inválido'))
 
+export const bimSenderSchema = text(80).min(3, 'Indica a tua conta ou nome do titular')
+
 export const providerRefSchema = z
   .string()
   .trim()
@@ -54,7 +56,7 @@ export const providerRefSchema = z
 
 export const packageSlugSchema = z.enum(['basico', 'especial', 'premium', 'wedding'])
 
-export const paymentProviderSchema = z.enum(['mpesa', 'emola'])
+export const paymentProviderSchema = z.enum(['emola', 'bim'])
 
 export const loginSchema = z.object({
   email: z.string().trim().email('Email inválido'),
@@ -82,6 +84,7 @@ export const paymentStatusLabels = {
 } as const
 
 export const providerLabels = {
-  mpesa: 'M-Pesa',
   emola: 'e-Mola',
+  bim: 'Millennium bim',
+  mpesa: 'M-Pesa',
 } as const

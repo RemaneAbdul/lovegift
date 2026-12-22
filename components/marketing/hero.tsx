@@ -5,7 +5,7 @@ import { HeroPhone } from './hero-phone'
 import { Reveal } from './reveal'
 
 const assurances = [
-  { icon: Wallet, label: 'M-Pesa e e-Mola' },
+  { icon: Wallet, label: 'e-Mola e Millennium bim' },
   { icon: Smartphone, label: 'Pensado para telemóvel' },
   { icon: ShieldCheck, label: 'Link privado e seguro' },
 ]

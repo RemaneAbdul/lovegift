@@ -35,7 +35,7 @@ export default async function AdminLoginPage({
           <p className="mt-1 text-xs font-semibold tracking-[0.22em] text-accent uppercase">LOVEGIFT · Restrito</p>
           <h1 className="font-serif text-4xl font-semibold text-primary">Painel de Administração</h1>
           <p className="text-sm text-muted-foreground">
-            Área exclusiva para validar pagamentos M-Pesa e e-Mola e gerir publicações.
+            Área exclusiva para validar transferências e-Mola e Millennium bim e gerir publicações.
           </p>
         </div>
 

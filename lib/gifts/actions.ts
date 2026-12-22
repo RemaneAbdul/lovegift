@@ -11,6 +11,7 @@ import { getSafeNextPath, isAdminUser } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import {
+  bimSenderSchema,
   giftContentSchema,
   giftPhotosArraySchema,
   loginSchema,
@@ -308,17 +309,28 @@ export async function startCheckout(
   if (!z.uuid().safeParse(giftId).success) return { error: 'Presente inválido.' }
 
   const provider = paymentProviderSchema.safeParse(formData.get('provider'))
-  const phone = mzPhoneSchema.safeParse(String(formData.get('phone') ?? ''))
+  const rawContact = String(formData.get('phone') ?? '')
   const ref = providerRefSchema.safeParse(String(formData.get('providerRef') ?? ''))
 
-  if (!provider.success) return { error: 'Escolhe M-Pesa ou e-Mola.' }
-  if (!phone.success) return { error: 'Número moçambicano inválido (ex.: 84 123 4567).' }
+  if (!provider.success) return { error: 'Escolhe e-Mola ou Millennium bim.' }
+
+  let validatedContact = ''
+  if (provider.data === 'emola') {
+    const phone = mzPhoneSchema.safeParse(rawContact)
+    if (!phone.success) return { error: 'Número e-Mola inválido (ex.: 87 123 4567).' }
+    validatedContact = phone.data
+  } else {
+    const sender = bimSenderSchema.safeParse(rawContact)
+    if (!sender.success) return { error: 'Indica o nome do titular ou número da conta/telefone BIM.' }
+    validatedContact = sender.data
+  }
+
   if (!ref.success) return { error: ref.error.issues[0]?.message ?? 'Referência inválida.' }
 
   const { data, error } = await supabase.rpc('request_checkout', {
     p_gift_id: giftId,
     p_provider: provider.data,
-    p_phone: phone.data,
+    p_phone: validatedContact,
     p_provider_ref: ref.data ?? null,
   })
 
@@ -326,22 +338,24 @@ export async function startCheckout(
     const code = data?.error
     if (code === 'already_published') return { error: 'Este presente já está pago e publicado.' }
     if (code === 'gift_not_found') return { error: 'Presente não encontrado.' }
-    if (code === 'invalid_phone') return { error: 'Número moçambicano inválido (ex.: 84 123 4567).' }
+    if (code === 'invalid_phone') return { error: 'Número e-Mola inválido (ex.: 87 123 4567).' }
+    if (code === 'invalid_contact') return { error: 'Indica o nome do titular ou conta/telefone BIM.' }
     if (code === 'duplicate_ref') {
-      return { error: 'Esta referência M-Pesa/e-Mola já foi usada noutro presente. Cada pagamento dá direito a 1 presente.' }
+      return { error: 'Esta referência já foi usada noutro presente. Cada pagamento dá direito a 1 presente.' }
     }
-    return { error: 'Não foi possível registar o pagamento. Tenta novamente.' }
+    return { error: 'Não foi possível registar a transferência. Tenta novamente.' }
   }
 
   revalidatePath(`/conta/presentes/${giftId}`)
   revalidatePath('/conta')
   revalidatePath('/admin')
 
-  const label = provider.data === 'mpesa' ? 'M-Pesa' : 'e-Mola'
+  const label = provider.data === 'emola' ? 'e-Mola' : 'Millennium bim'
+  const target = provider.data === 'emola' ? '877433813' : '400435110'
   return {
     ok: ref.data
-      ? `Pedido ${label} registado com a referência ${ref.data}. Assim que for confirmado, o teu presente será publicado automaticamente.`
-      : `Pedido ${label} registado (${data.amount_mzn} MT). Faz a transferência e adiciona a referência da transação para confirmação rápida.`,
+      ? `Transferência ${label} registada (ref. ${ref.data}) para ${target}. Assim que confirmarmos a receção, o teu presente será publicado!`
+      : `Pedido ${label} registado (${data.amount_mzn} MT). Transfere para ${target} e adiciona a referência do comprovativo para validação rápida.`,
   }
 }
 

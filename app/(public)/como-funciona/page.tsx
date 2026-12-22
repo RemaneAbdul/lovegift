@@ -4,7 +4,7 @@ import { PageHero } from '@/components/marketing/section-heading'
 
 export const metadata: Metadata = {
   title: 'Como funciona',
-  description: 'Escolhe um modelo, personaliza, paga com M-Pesa ou e-Mola e partilha o link do teu presente digital.',
+  description: 'Escolhe um modelo, personaliza, transfere por e-Mola ou Millennium bim e partilha o link do teu presente digital.',
 }
 
 export default function HowItWorksPage() {

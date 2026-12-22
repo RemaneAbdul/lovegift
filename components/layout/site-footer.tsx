@@ -42,7 +42,11 @@ export function SiteFooter() {
         <div className="flex flex-col gap-4">
           <Logo tone="light" />
           <p className="max-w-xs text-sm leading-relaxed text-primary-foreground/75">{siteConfig.slogan}</p>
-          <p className="text-sm text-primary-foreground/75">Pagamentos com M-Pesa e e-Mola.</p>
+          <div className="flex items-center gap-2.5 pt-1">
+            <img src="/images/payments/emola.png" alt="e-Mola" width={28} height={28} className="size-7 rounded-md object-contain" />
+            <img src="/images/payments/bim.png" alt="Millennium bim" width={28} height={28} className="size-7 rounded-md object-contain" />
+            <p className="text-sm text-primary-foreground/75">e-Mola e Millennium bim.</p>
+          </div>
           {social.length > 0 && (
             <ul className="flex gap-4 text-sm">
               {social.map((s) => (

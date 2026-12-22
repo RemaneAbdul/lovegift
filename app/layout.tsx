@@ -32,8 +32,8 @@ export const metadata: Metadata = {
     'Moçambique',
     'carta de amor digital',
     'presente de aniversário',
-    'M-Pesa',
     'e-Mola',
+    'Millennium bim',
   ],
   openGraph: {
     type: 'website',

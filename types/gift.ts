@@ -21,7 +21,7 @@ export type GiftStatus = 'draft' | 'pending_payment' | 'published'
 
 export type PackageSlug = 'basico' | 'especial' | 'premium' | 'wedding'
 
-export type PaymentProvider = 'mpesa' | 'emola'
+export type PaymentProvider = 'emola' | 'bim' | 'mpesa'
 
 export type PaymentStatus = 'pending' | 'paid' | 'failed'
 

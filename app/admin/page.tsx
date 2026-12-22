@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation'
 import { AlertTriangle, ExternalLink, LogOut, ShieldCheck } from 'lucide-react'
 import { AdminPaymentActions } from '@/components/admin/payment-actions'
 import { Button } from '@/components/ui/button'
-import { formatPrice } from '@/config/site'
+import { formatPrice, paymentAccounts } from '@/config/site'
 import { getCurrentUser, isAdminUser } from '@/lib/auth'
 import { adminSignOut } from '@/lib/gifts/actions'
 import { paymentStatusLabels, providerLabels } from '@/lib/gifts/schema'
@@ -22,7 +22,7 @@ type AdminPaymentRow = {
   gift_slug: string
   gift_title: string
   gift_status: string
-  provider: 'mpesa' | 'emola'
+  provider: 'emola' | 'bim' | 'mpesa'
   phone: string
   package_slug: string
   amount_mzn: number
@@ -71,7 +71,7 @@ export default async function AdminPage() {
           gift_slug: gift?.slug ?? '',
           gift_title: title,
           gift_status: gift?.status ?? 'draft',
-          provider: p.provider as 'mpesa' | 'emola',
+          provider: p.provider as 'emola' | 'bim' | 'mpesa',
           phone: p.phone,
           package_slug: p.package_slug,
           amount_mzn: p.amount_mzn,
@@ -130,9 +130,9 @@ export default async function AdminPage() {
       <main className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-10 md:px-6">
         <div className="flex flex-col gap-1">
           <p className="text-xs font-semibold tracking-[0.2em] text-accent uppercase">Gestão de pagamentos</p>
-          <h1 className="font-serif text-4xl font-semibold text-primary">Aprovação M-Pesa e e-Mola</h1>
+          <h1 className="font-serif text-4xl font-semibold text-primary">Aprovação e-Mola e Millennium bim</h1>
           <p className="text-sm text-muted-foreground">
-            Confirma as referências recebidas para publicar automaticamente o presente do cliente.
+            Confirma as transferências recebidas (e-Mola <strong>{paymentAccounts.emola.number}</strong> · BIM <strong>{paymentAccounts.bim.number}</strong>) para publicar o presente.
           </p>
         </div>
 
@@ -184,7 +184,7 @@ export default async function AdminPage() {
           <div className="rounded-3xl border border-dashed border-border bg-card/60 px-6 py-14 text-center">
             <p className="font-serif text-2xl text-primary">Ainda não há pedidos de pagamento</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Quando um cliente submeter M-Pesa ou e-Mola no editor, aparecerá aqui imediatamente.
+              Quando um cliente registar uma transferência e-Mola ou Millennium bim no editor, aparecerá aqui imediatamente.
             </p>
           </div>
         )}
@@ -199,7 +199,16 @@ export default async function AdminPage() {
                       <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${badgeClass[row.status]}`}>
                         {paymentStatusLabels[row.status]}
                       </span>
-                      <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-foreground">
+                        {(row.provider === 'emola' || row.provider === 'bim') && (
+                          <img
+                            src={paymentAccounts[row.provider].logo}
+                            alt={paymentAccounts[row.provider].name}
+                            width={14}
+                            height={14}
+                            className="size-3.5 rounded-sm object-contain"
+                          />
+                        )}
                         {providerLabels[row.provider]}
                       </span>
                       <span className="text-xs text-muted-foreground">

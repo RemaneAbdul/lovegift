@@ -5,13 +5,13 @@ import { PageHero, SectionHeading } from '@/components/marketing/section-heading
 
 export const metadata: Metadata = {
   title: 'Preços',
-  description: 'Pacotes de presentes digitais em meticais, com pagamento único por M-Pesa ou e-Mola.',
+  description: 'Pacotes de presentes digitais em meticais, com pagamento único por e-Mola ou Millennium bim.',
 }
 
 export default function PricingPage() {
   return (
     <>
-      <PageHero eyebrow="Preços em MZN" title="Pagamento único, sem subscrições" description="Escolhe o pacote, paga com M-Pesa ou e-Mola e partilha o teu presente." />
+      <PageHero eyebrow="Preços em MZN" title="Pagamento único, sem subscrições" description="Escolhe o pacote, transfere por e-Mola ou Millennium bim e partilha o teu presente." />
       <section className="mx-auto max-w-6xl px-4 py-16 md:px-6">
         <PricingGrid />
       </section>

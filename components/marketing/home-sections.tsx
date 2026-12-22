@@ -56,7 +56,7 @@ export function DemosSection() {
 const steps = [
   { icon: LayoutTemplate, title: 'Escolhe um modelo', text: 'Navega pelas categorias e encontra o estilo que combina com o momento.' },
   { icon: PenLine, title: 'Personaliza', text: 'Adiciona fotografias, a vossa música, uma carta e as datas especiais.' },
-  { icon: CreditCard, title: 'Paga com M-Pesa ou e-Mola', text: 'Confirma o pedido no teu telemóvel em segundos, sem cartão.' },
+  { icon: CreditCard, title: 'Transfere por e-Mola ou BIM', text: 'Envia o valor do pacote, cola a referência e nós ativamos o presente após confirmação.' },
   { icon: Send, title: 'Partilha o link', text: 'Envia por WhatsApp, SMS ou QR Code e espera pela reacção.' },
 ]
 

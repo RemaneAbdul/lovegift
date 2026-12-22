@@ -12,11 +12,10 @@ import {
   Loader2,
   QrCode,
   Share2,
-  Smartphone,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { FeedbackPopup, type FeedbackPopupData } from '@/components/ui/feedback-popup'
-import { formatPrice, siteConfig } from '@/config/site'
+import { formatPrice, paymentAccounts, siteConfig } from '@/config/site'
 import { startCheckout, type ActionState } from '@/lib/gifts/actions'
 import { paymentStatusLabels, providerLabels } from '@/lib/gifts/schema'
 import type { GiftStatus, PaymentRecord } from '@/types/gift'
@@ -43,17 +42,22 @@ export function CheckoutPanel({
 }) {
   const boundAction = startCheckout.bind(null, giftId)
   const [state, action, pending] = useActionState<ActionState, FormData>(boundAction, undefined)
-  const [copied, setCopied] = useState(false)
-  const [provider, setProvider] = useState<'mpesa' | 'emola'>(latestPayment?.provider ?? 'mpesa')
+  const [copiedLink, setCopiedLink] = useState(false)
+  const [copiedAccount, setCopiedAccount] = useState(false)
+  const [provider, setProvider] = useState<'emola' | 'bim'>(
+    latestPayment?.provider === 'bim' ? 'bim' : 'emola',
+  )
   const [popup, setPopup] = useState<FeedbackPopupData | null>(null)
   const previewHref = `/conta/presentes/${giftId}/preview`
+
+  const account = paymentAccounts[provider]
 
   useEffect(() => {
     if (state?.ok) {
       setPopup({
         id: Date.now(),
         type: 'success',
-        title: 'Pagamento registado!',
+        title: 'Transferência registada!',
         message: state.ok,
         previewHref,
         previewLabel: 'Pré-visualizar',
@@ -62,7 +66,7 @@ export function CheckoutPanel({
       setPopup({
         id: Date.now(),
         type: 'error',
-        title: 'Erro no pagamento',
+        title: 'Verifica os dados',
         message: state.error,
       })
     }
@@ -73,10 +77,10 @@ export function CheckoutPanel({
   const whatsappShareUrl = `https://wa.me/?text=${encodeURIComponent(`Preparei um presente digital especial para ti: ${publicUrl}`)}`
   const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=280x280&color=741f3d&bgcolor=ffffff&data=${encodeURIComponent(publicUrl)}`
 
-  async function handleCopy() {
+  async function handleCopyLink() {
     try {
       await navigator.clipboard.writeText(publicUrl)
-      setCopied(true)
+      setCopiedLink(true)
       setPopup({
         id: Date.now(),
         type: 'success',
@@ -85,7 +89,25 @@ export function CheckoutPanel({
         previewHref: `/p/${giftSlug}`,
         previewLabel: 'Abrir presente',
       })
-      setTimeout(() => setCopied(false), 2000)
+      setTimeout(() => setCopiedLink(false), 2000)
+    } catch {
+      // Ignore clipboard failures
+    }
+  }
+
+  async function handleCopyAccount() {
+    try {
+      await navigator.clipboard.writeText(account.number)
+      setCopiedAccount(true)
+      setPopup({
+        id: Date.now(),
+        type: 'success',
+        title: `${account.name} copiado!`,
+        message: `Número ${account.number} copiado. Transfere ${formatPrice(priceMzn)} e depois envia a referência abaixo.`,
+        previewHref,
+        previewLabel: 'Pré-visualizar',
+      })
+      setTimeout(() => setCopiedAccount(false), 2000)
     } catch {
       // Ignore clipboard failures
     }
@@ -114,9 +136,9 @@ export function CheckoutPanel({
             aria-label="Link exclusivo do presente"
             className="w-full bg-transparent text-xs font-medium text-foreground outline-none"
           />
-          <Button type="button" variant="ghost" size="sm" onClick={handleCopy} className="shrink-0 rounded-lg">
-            {copied ? <Check className="size-4 text-primary" /> : <Copy className="size-4" />}
-            {copied ? 'Copiado' : 'Copiar'}
+          <Button type="button" variant="ghost" size="sm" onClick={handleCopyLink} className="shrink-0 rounded-lg">
+            {copiedLink ? <Check className="size-4 text-primary" /> : <Copy className="size-4" />}
+            {copiedLink ? 'Copiado' : 'Copiar'}
           </Button>
         </div>
 
@@ -179,10 +201,10 @@ export function CheckoutPanel({
         <div className="flex flex-col gap-2 rounded-2xl border border-gold/50 bg-gold/10 p-4 text-sm">
           <div className="flex items-center gap-2 font-semibold text-foreground">
             <Clock className="size-4 text-primary" aria-hidden="true" />
-            Pagamento {providerLabels[latestPayment.provider]} registado ({paymentStatusLabels[latestPayment.status]})
+            Transferência {providerLabels[latestPayment.provider]} registada ({paymentStatusLabels[latestPayment.status]})
           </div>
           <p className="text-xs leading-relaxed text-muted-foreground">
-            Número: <strong className="text-foreground">{latestPayment.phone}</strong>
+            Origem: <strong className="text-foreground">{latestPayment.phone}</strong>
             {' · '}Valor: <strong className="text-foreground">{formatPrice(latestPayment.amount_mzn)}</strong>
             {latestPayment.provider_ref && (
               <>
@@ -191,7 +213,7 @@ export function CheckoutPanel({
             )}
           </p>
           <p className="text-xs text-muted-foreground">
-            Assim que o pagamento for validado, o link exclusivo será ativado automaticamente aqui.
+            Assim que confirmarmos a receção do valor na nossa conta, autorizamos e o teu presente fica publicado automaticamente.
           </p>
         </div>
       )}
@@ -200,7 +222,7 @@ export function CheckoutPanel({
         <div className="flex items-start gap-2 rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-xs text-destructive">
           <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
           <div>
-            <strong>Pagamento anterior recusado:</strong> {latestPayment.notes ?? 'Tenta enviar novamente.'}
+            <strong>Pagamento anterior recusado:</strong> {latestPayment.notes ?? 'Verifica os dados e envia novamente.'}
           </div>
         </div>
       )}
@@ -220,16 +242,17 @@ export function CheckoutPanel({
 
       <form action={action} className="flex flex-col gap-4">
         <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1 text-sm font-medium text-foreground">Método de pagamento</legend>
+          <legend className="mb-1 text-sm font-medium text-foreground">1. Escolhe como transferir</legend>
           <div className="grid grid-cols-2 gap-2.5">
-            {(['mpesa', 'emola'] as const).map((item) => {
+            {(['emola', 'bim'] as const).map((item) => {
               const selected = provider === item
+              const opt = paymentAccounts[item]
               return (
                 <label
                   key={item}
-                  className={`flex cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 py-3 text-sm font-semibold transition ${
+                  className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border px-3 py-3 text-center transition ${
                     selected
-                      ? 'border-primary bg-secondary text-primary shadow-sm'
+                      ? 'border-primary bg-secondary/80 text-primary shadow-sm ring-2 ring-primary/15'
                       : 'border-border bg-background text-foreground/80 hover:border-accent'
                   }`}
                 >
@@ -238,49 +261,94 @@ export function CheckoutPanel({
                     name="provider"
                     value={item}
                     checked={selected}
-                    onChange={() => setProvider(item)}
+                    onChange={() => {
+                      setProvider(item)
+                      setCopiedAccount(false)
+                    }}
                     className="sr-only"
                   />
-                  <Smartphone className="size-4" aria-hidden="true" />
-                  {providerLabels[item]}
+                  <img
+                    src={opt.logo}
+                    alt={opt.name}
+                    width={48}
+                    height={48}
+                    className="size-12 rounded-xl object-contain"
+                  />
+                  <span className="text-xs font-semibold">{opt.name}</span>
                 </label>
               )
             })}
           </div>
         </fieldset>
 
+        <div className="flex flex-col gap-2.5 rounded-2xl border border-primary/20 bg-secondary/40 p-4">
+          <div className="flex items-center gap-3">
+            <img
+              src={account.logo}
+              alt={account.name}
+              width={40}
+              height={40}
+              className="size-10 shrink-0 rounded-xl object-contain"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-medium text-muted-foreground">{account.label}</p>
+              <p className="font-mono text-xl font-bold tracking-wider text-primary">{account.number}</p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleCopyAccount}
+              className="shrink-0 rounded-full bg-background px-3"
+            >
+              {copiedAccount ? <Check className="size-3.5 text-primary" /> : <Copy className="size-3.5" />}
+              {copiedAccount ? 'Copiado' : 'Copiar'}
+            </Button>
+          </div>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            {account.helper} Valor exato: <strong className="text-foreground">{formatPrice(priceMzn)}</strong>.
+          </p>
+        </div>
+
         <label className="flex flex-col gap-1.5 text-sm font-medium">
-          Número {providerLabels[provider]}
+          {provider === 'emola' ? '2. O teu número e-Mola (de onde transferiste)' : '2. Nome do titular ou conta/telefone BIM'}
           <input
             name="phone"
-            type="tel"
+            type={provider === 'emola' ? 'tel' : 'text'}
             required
-            defaultValue={latestPayment?.phone?.replace(/^258/, '') ?? ''}
-            placeholder={provider === 'mpesa' ? '84 123 4567' : '86 123 4567'}
+            maxLength={80}
+            defaultValue={
+              latestPayment?.provider === provider
+                ? provider === 'emola'
+                  ? latestPayment.phone.replace(/^258/, '')
+                  : latestPayment.phone
+                : ''
+            }
+            placeholder={provider === 'emola' ? '87 123 4567' : 'Ex.: João Silva / 400123456'}
             className={inputClass}
           />
         </label>
 
         <label className="flex flex-col gap-1.5 text-sm font-medium">
-          Referência da transação (opcional)
+          3. Referência da transferência (opcional)
           <input
             name="providerRef"
             type="text"
             maxLength={80}
             defaultValue={latestPayment?.provider_ref ?? ''}
-            placeholder="Ex.: MP261222.1234.A12345"
+            placeholder={provider === 'emola' ? 'Ex.: EM261222.1234.A12345' : 'Ex.: ID da transferência BIM'}
             className={inputClass}
           />
           <span className="text-xs font-normal text-muted-foreground">
-            Se já fizeste a transferência {providerLabels[provider]}, cola a referência SMS para confirmação mais rápida.
+            Cola a referência do SMS/comprovativo para identificarmos e aprovarmos mais depressa no painel admin.
           </span>
         </label>
 
         <Button type="submit" disabled={pending} className="h-12 rounded-full text-sm font-semibold">
           {pending && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
           {latestPayment?.status === 'pending'
-            ? 'Atualizar pedido de pagamento'
-            : `Pagar ${formatPrice(priceMzn)} com ${providerLabels[provider]}`}
+            ? 'Atualizar dados da transferência'
+            : `Já transferi ${formatPrice(priceMzn)} (${account.name})`}
         </Button>
       </form>
 

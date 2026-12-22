@@ -57,7 +57,7 @@ export default async function ContaPage({
         <p className="text-xs font-semibold tracking-[0.2em] text-accent uppercase">Área pessoal</p>
         <h1 className="font-serif text-4xl font-semibold text-primary md:text-5xl">Os meus presentes</h1>
         <p className="text-muted-foreground">
-          Cada pagamento dá direito a um presente exclusivo. Personaliza com fotos, pré-visualiza grátis e publica com M-Pesa ou e-Mola.
+          Cada pagamento dá direito a um presente exclusivo. Personaliza com fotos, pré-visualiza grátis e publica por transferência e-Mola ou Millennium bim.
         </p>
       </div>
 

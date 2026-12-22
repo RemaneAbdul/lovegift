@@ -45,7 +45,7 @@ export function AdminPaymentActions({
             name="providerRef"
             type="text"
             defaultValue={defaultRef ?? ''}
-            placeholder="Ref. M-Pesa / e-Mola"
+            placeholder="Ref. e-Mola / BIM"
             maxLength={80}
             className="h-9 min-w-44 flex-1 rounded-lg border border-input bg-background px-3 text-xs outline-none focus:border-accent"
           />
