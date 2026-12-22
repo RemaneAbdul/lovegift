@@ -12,6 +12,7 @@ import {
   ImagePlus,
   Loader2,
   Music,
+  Video,
   Save,
   Trash2,
 } from 'lucide-react'
@@ -20,7 +21,7 @@ import { FeedbackPopup, type FeedbackPopupData } from '@/components/ui/feedback-
 import { DeleteGiftButton } from '@/components/gifts/delete-gift-button'
 import { saveGiftPhotos, updateGiftContent, type ActionState } from '@/lib/gifts/actions'
 import { createClient } from '@/lib/supabase/client'
-import type { GiftContent, GiftPhoto } from '@/types/gift'
+import type { GiftContent, GiftPhoto, GiftVideo } from '@/types/gift'
 
 const inputClass =
   'h-11 w-full rounded-xl border border-input bg-background px-3.5 text-sm text-foreground outline-none transition placeholder:text-muted-foreground/70 focus:border-accent focus:ring-3 focus:ring-ring/25'
@@ -33,16 +34,20 @@ export function GiftEditor({
   userId,
   initialContent,
   maxPhotos,
+  maxVideos,
   hasCountdown,
 }: {
   giftId: string
   userId: string
   initialContent: GiftContent
   maxPhotos: number
+  maxVideos: number
   hasCountdown: boolean
 }) {
   const boundAction = updateGiftContent.bind(null, giftId)
   const [state, action, pending] = useActionState<ActionState, FormData>(boundAction, undefined)
+  const [videos, setVideos] = useState<GiftVideo[]>(Array.isArray(initialContent?.videos) ? initialContent.videos : [])
+  const [uploadingVideo, setUploadingVideo] = useState(false)
   const [photos, setPhotos] = useState<GiftPhoto[]>(Array.isArray(initialContent?.photos) ? initialContent.photos : [])
   const [uploading, setUploading] = useState(false)
   const [musicUrl, setMusicUrl] = useState(initialContent.musicUrl ?? '')
@@ -210,6 +215,32 @@ export function GiftEditor({
     finally { setUploadingMusic(false) }
   }
 
+  async function handleVideoChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget
+    const files = Array.from(input.files ?? [])
+    input.value = ''
+    if (!files.length) return
+    if (videos.length + files.length > maxVideos) { setPhotoMessage({ type: 'error', text: `O teu pacote permite no máximo ${maxVideos} vídeos.` }); return }
+    setUploadingVideo(true)
+    try {
+      const supabase = createClient()
+      const next = [...videos]
+      for (const file of files) {
+        if (!['video/mp4','video/webm','video/quicktime'].includes(file.type)) throw new Error('Formato inválido. Usa MP4, WebM ou MOV.')
+        if (file.size > 50 * 1024 * 1024) throw new Error('Cada vídeo deve ter no máximo 50 MB.')
+        const ext = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g,'') || 'mp4'
+        const objectPath = `${userId}/${giftId}/${Date.now()}-${Math.random().toString(36).slice(2,8)}.${ext}`
+        const { error } = await supabase.storage.from('gift-videos').upload(objectPath,file,{cacheControl:'31536000',upsert:false,contentType:file.type})
+        if (error) throw error
+        const { data } = supabase.storage.from('gift-videos').getPublicUrl(objectPath)
+        next.push({src:data.publicUrl,caption:''})
+      }
+      setVideos(next)
+      setPhotoMessage({type:'ok',text:'Vídeo(s) carregado(s). Guarda as alterações para publicar.'})
+    } catch (error) { setPhotoMessage({type:'error',text:error instanceof Error ? error.message : 'Não foi possível carregar o vídeo.'}) }
+    finally { setUploadingVideo(false) }
+  }
+
   const uploadInputId = `gift-photos-${giftId}`
   const uploadDisabled = uploading || photos.length >= maxPhotos
 
@@ -234,6 +265,12 @@ export function GiftEditor({
       </div>
 
       {/* Photo uploader lives OUTSIDE the main form for reliable file handling across all browsers */}
+      {maxVideos > 0 && <section className="flex flex-col gap-3 rounded-2xl border border-border bg-background/60 p-4">
+        <div className="flex items-center gap-2"><Video className="size-5 text-primary" /><div><h3 className="text-sm font-semibold text-primary">Vídeos ({videos.length}/{maxVideos})</h3><p className="text-xs text-muted-foreground">MP4, WebM ou MOV. Até 50 MB por vídeo.</p></div></div>
+        <label className="inline-flex h-10 w-fit cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-medium hover:bg-muted">{uploadingVideo ? <Loader2 className="size-4 animate-spin" /> : <Video className="size-4" />}{uploadingVideo ? "A carregar..." : "Adicionar vídeo"}<input type="file" accept="video/mp4,video/webm,video/quicktime" multiple disabled={uploadingVideo || videos.length >= maxVideos} onChange={handleVideoChange} className="sr-only" /></label>
+        {videos.map((video,index) => <div key={video.src} className="flex flex-col gap-2 rounded-xl border border-border p-3"><video controls preload="metadata" src={video.src} className="max-h-64 w-full rounded-lg" /><button type="button" onClick={() => setVideos(current => current.filter((_,i) => i !== index))} className="self-start text-xs text-destructive hover:underline">Remover vídeo</button></div>)}
+      </section>}
+
       <section className="flex flex-col gap-3 rounded-2xl border border-border bg-background/60 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -369,6 +406,7 @@ export function GiftEditor({
       <form action={action} className="flex flex-col gap-5">
         <input type="hidden" name="photosJson" value={JSON.stringify(photos)} />
         <input type="hidden" name="musicUrl" value={musicUrl} />
+        <input type="hidden" name="videosJson" value={JSON.stringify(videos)} />
 
         {state?.error && (
           <div role="alert" className="flex items-start gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
@@ -501,7 +539,7 @@ export function GiftEditor({
           </div>
         </div>
 
-        <Button type="submit" disabled={pending || uploading || uploadingMusic} className="h-12 rounded-full text-sm font-semibold">
+        <Button type="submit" disabled={pending || uploading || uploadingMusic || uploadingVideo} className="h-12 rounded-full text-sm font-semibold">
           {pending ? (
             <Loader2 className="size-4 animate-spin" aria-hidden="true" />
           ) : (
