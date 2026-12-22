@@ -1,3 +1,5 @@
+export type GiftVideo = { src: string; caption?: string }
+
 export type GiftPhoto = {
   src: string
   caption?: string
@@ -16,6 +18,7 @@ export type GiftContent = {
   counterLabel?: string
   counterMode?: 'since' | 'until'
   photos: GiftPhoto[]
+  videos?: GiftVideo[]
 }
 
 export type GiftStatus = 'draft' | 'pending_payment' | 'published'
