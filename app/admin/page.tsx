@@ -99,6 +99,7 @@ export default async function AdminPage() {
 
   const pendingRows = rows.filter((r) => r.status === 'pending')
   const paidRows = rows.filter((r) => r.status === 'paid')
+  const orderedRows = [...pendingRows, ...paidRows, ...failedRows]
   const pendingTotal = pendingRows.reduce((sum, r) => sum + r.amount_mzn, 0)
   const paidTotal = paidRows.reduce((sum, r) => sum + r.amount_mzn, 0)
 
@@ -191,8 +192,18 @@ export default async function AdminPage() {
 
         {rows.length > 0 && (
           <ul className="flex flex-col gap-4">
-            {rows.map((row) => (
+            {orderedRows.map((row, index) => (
               <li key={row.id} className="flex flex-col gap-4 rounded-3xl border border-border bg-card p-5 shadow-sm">
+                {(index === 0 || orderedRows[index - 1]?.status !== row.status) && (
+                  <div className="flex items-center justify-between border-b border-border pb-3">
+                    <h2 className="text-sm font-semibold text-primary">
+                      {row.status === 'pending' ? 'Pagamentos pendentes de confirmação' : row.status === 'paid' ? 'Pagamentos confirmados' : 'Pagamentos recusados'}
+                    </h2>
+                    <span className="text-xs text-muted-foreground">
+                      {row.status === 'pending' ? pendingRows.length : row.status === 'paid' ? paidRows.length : rows.filter((item) => item.status === 'failed').length}
+                    </span>
+                  </div>
+                )}
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex flex-col gap-1">
                     <div className="flex flex-wrap items-center gap-2">
