@@ -25,6 +25,7 @@ export const giftContentSchema = z.object({
   letter: text(4000),
   signature: text(80),
   closingMessage: text(300),
+  musicUrl: z.string().trim().max(1000).url('Ficheiro de música inválido').optional().or(z.literal('')),
   specialDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
