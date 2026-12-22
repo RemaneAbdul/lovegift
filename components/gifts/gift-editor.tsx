@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useActionState, useEffect, useState } from 'react'
+import { useActionState, useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
   ArrowDown,
@@ -61,6 +61,8 @@ export function GiftEditor({
   hasMusic = false,
   hasCountdown,
   isWedding = false,
+  onSaved,
+  saveButtonLabel,
 }: {
   giftId: string
   userId: string
@@ -71,6 +73,8 @@ export function GiftEditor({
   hasMusic?: boolean
   hasCountdown: boolean
   isWedding?: boolean
+  onSaved?: () => void
+  saveButtonLabel?: string
 }) {
   const boundAction = updateGiftContent.bind(null, giftId)
   const [state, action, pending] = useActionState<ActionState, FormData>(boundAction, undefined)
@@ -93,6 +97,9 @@ export function GiftEditor({
   const [photoMessage, setPhotoMessage] = useState<{ type: 'error' | 'ok'; text: string } | null>(null)
   const [videoMessage, setVideoMessage] = useState<{ type: 'error' | 'ok'; text: string } | null>(null)
   const [popup, setPopup] = useState<FeedbackPopupData | null>(null)
+  const onSavedRef = useRef(onSaved)
+  onSavedRef.current = onSaved
+  const lastHandledStateRef = useRef<ActionState>(undefined)
 
   const previewHref = `/conta/presentes/${giftId}/preview`
   const availableTemplates = isWedding
@@ -100,7 +107,13 @@ export function GiftEditor({
     : templates
 
   useEffect(() => {
-    if (state?.ok) {
+    if (!state || state === lastHandledStateRef.current) return
+    lastHandledStateRef.current = state
+    if (state.ok) {
+      if (onSavedRef.current) {
+        onSavedRef.current()
+        return
+      }
       setPopup({
         id: Date.now(),
         type: 'success',
@@ -109,7 +122,7 @@ export function GiftEditor({
         previewHref,
         previewLabel: 'Pré-visualizar',
       })
-    } else if (state?.error) {
+    } else if (state.error) {
       setPopup({
         id: Date.now(),
         type: 'error',
@@ -1056,7 +1069,7 @@ export function GiftEditor({
           className="h-12 rounded-full text-sm font-semibold"
         >
           {pending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
-          Guardar alterações
+          {saveButtonLabel ?? 'Guardar alterações'}
         </Button>
       </form>
 

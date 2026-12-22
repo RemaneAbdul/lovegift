@@ -1,7 +1,7 @@
 'use client'
 
 import Image from 'next/image'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import {
   Calendar,
@@ -21,7 +21,7 @@ import { getGoogleMapsHref } from '@/lib/maps'
 import type { GiftContent, WeddingRsvpSummary } from '@/types/gift'
 import { GiftCounter } from './gift-counter'
 import { ConfettiBurst, FloatingHearts, SoftGlow } from './gift-effects'
-import { GiftMusicPlayer } from './gift-music-player'
+import { GiftMusicPlayer, type GiftMusicPlayerHandle } from './gift-music-player'
 import { WeddingRsvpForm } from './wedding-rsvp-form'
 
 const ease = [0.22, 1, 0.36, 1] as const
@@ -70,7 +70,7 @@ export function GiftExperience({
   const hasEnvelope = animStyle !== 'minimal' && effects.includes('envelope')
   const [opened, setOpened] = useState(!hasEnvelope)
   const [burst, setBurst] = useState(0)
-  const [musicSignal, setMusicSignal] = useState(0)
+  const playerRef = useRef<GiftMusicPlayerHandle | null>(null)
   const [lightboxPhoto, setLightboxPhoto] = useState<{ src: string; caption?: string } | null>(null)
 
   const headingClass =
@@ -120,8 +120,8 @@ export function GiftExperience({
   }
 
   function handleOpenEnvelope() {
+    playerRef.current?.playNow()
     setOpened(true)
-    setMusicSignal((s) => s + 1)
     if (animStyle === 'celebration') {
       setBurst((b) => b + 1)
     }
@@ -653,10 +653,10 @@ export function GiftExperience({
       )}
 
       <GiftMusicPlayer
+        ref={playerRef}
         music={effectiveMusic}
         primary={effectiveTheme.primary}
         surface={effectiveTheme.surface}
-        autoPlaySignal={musicSignal}
       />
     </div>
   )

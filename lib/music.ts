@@ -1,6 +1,6 @@
 export type ParsedMusicLink =
-  | { provider: 'spotify'; embedUrl: string; openUrl: string; label: string }
-  | { provider: 'youtube'; embedUrl: string; openUrl: string; label: string }
+  | { provider: 'spotify'; kind: string; id: string; embedUrl: string; openUrl: string; label: string }
+  | { provider: 'youtube'; videoId: string; embedUrl: string; openUrl: string; label: string }
 
 /**
  * Safely parses only authorized Spotify and YouTube URLs into embeddable
@@ -28,13 +28,15 @@ export function parseAuthorizedMusicLink(raw: string | undefined | null): Parsed
     const [, kind, id] = match
     return {
       provider: 'spotify',
+      kind,
+      id,
       embedUrl: `https://open.spotify.com/embed/${kind}/${id}?utm_source=generator&theme=0`,
       openUrl: `https://open.spotify.com/${kind}/${id}`,
       label: 'Spotify',
     }
   }
 
-  // YouTube: watch?v=, youtu.be/, embed/, shorts/
+  // YouTube: watch?v=, youtu.be/, embed/, shorts/, live/
   let videoId: string | null = null
   if (host === 'youtu.be') {
     const seg = url.pathname.split('/').filter(Boolean)[0]
@@ -52,7 +54,8 @@ export function parseAuthorizedMusicLink(raw: string | undefined | null): Parsed
   if (videoId) {
     return {
       provider: 'youtube',
-      embedUrl: `https://www.youtube-nocookie.com/embed/${videoId}?rel=0&modestbranding=1`,
+      videoId,
+      embedUrl: `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&loop=1&playlist=${videoId}&enablejsapi=1&playsinline=1&controls=0&rel=0&modestbranding=1`,
       openUrl: `https://www.youtube.com/watch?v=${videoId}`,
       label: 'YouTube',
     }

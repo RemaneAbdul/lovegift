@@ -588,7 +588,7 @@ export async function startCheckout(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
-  const { supabase } = await requireUser()
+  const { supabase, user } = await requireUser()
   if (!z.uuid().safeParse(giftId).success) return { error: 'Presente inválido.' }
 
   const musicRequest = String(formData.get('musicRequest') ?? '').trim().slice(0, 500)
@@ -597,7 +597,7 @@ export async function startCheckout(
     .select('id, user_id, content')
     .eq('id', giftId)
     .single()
-  if (!giftForMusic || giftForMusic.user_id !== (await supabase.auth.getUser()).data.user?.id) {
+  if (!giftForMusic || giftForMusic.user_id !== user.id) {
     return { error: 'Presente não encontrado.' }
   }
 
@@ -657,8 +657,8 @@ export async function startCheckout(
   const target = provider.data === 'emola' ? '877433813' : '400435110'
   return {
     ok: ref.data
-      ? `Transferência ${label} registada (ref. ${ref.data}) para ${target}. Assim que confirmarmos a receção, o teu presente será publicado!`
-      : `Pedido ${label} registado (${data.amount_mzn} MT). Transfere para ${target} e adiciona a referência do comprovativo para validação rápida.`,
+      ? `Transferência ${label} registada (ref. ${ref.data}) para ${target}. Aguarda pela Actualização — assim que confirmarmos, o presente será publicado!`
+      : `Pedido ${label} registado (${data.amount_mzn} MT) para ${target}. Aguarda pela Actualização.`,
   }
 }
 
@@ -723,6 +723,126 @@ export async function adminRejectPayment(
   revalidatePath('/admin')
   revalidatePath('/conta')
   return { ok: 'Pagamento recusado e presente devolvido a rascunho.' }
+}
+
+export async function adminUpdateGift(
+  giftId: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const { supabase, user } = await requireUser()
+  if (!isAdminUser(user)) return { error: 'Acesso reservado ao administrador.' }
+  if (!z.uuid().safeParse(giftId).success) return { error: 'Presente inválido.' }
+
+  const templateSlug = String(formData.get('templateSlug') ?? '')
+  const template = getTemplate(templateSlug)
+  if (!template) return { error: 'Modelo inválido.' }
+
+  const statusParsed = z.enum(['draft', 'pending_payment', 'published']).safeParse(formData.get('status'))
+  if (!statusParsed.success) return { error: 'Estado inválido.' }
+
+  const parsed = giftContentSchema.safeParse({
+    senderName: formData.get('senderName'),
+    recipientName: formData.get('recipientName'),
+    title: formData.get('title'),
+    openingMessage: formData.get('openingMessage'),
+    letter: formData.get('letter'),
+    signature: formData.get('signature'),
+    closingMessage: formData.get('closingMessage'),
+    musicUrl: formData.get('musicUrl') ?? '',
+    specialDate: formData.get('specialDate') ?? '',
+    counterLabel: formData.get('counterLabel') ?? '',
+    counterMode: formData.get('counterMode') || undefined,
+  })
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Dados inválidos.' }
+
+  const hasServiceRole = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY)
+  let existingContent: Record<string, unknown> = {}
+  let giftSlug = ''
+
+  if (hasServiceRole) {
+    const admin = createAdminClient()
+    const { data: existing } = await admin.from('gifts').select('slug, content').eq('id', giftId).single()
+    if (!existing) return { error: 'Presente não encontrado.' }
+    giftSlug = existing.slug
+    existingContent = (existing.content && typeof existing.content === 'object' ? existing.content : {}) as Record<string, unknown>
+  } else {
+    const { data: existing, error } = await supabase.rpc('admin_get_gift', { p_gift_id: giftId })
+    if (error || !existing) {
+      return {
+        error:
+          'Para editar presentes como admin, executa a migração supabase/migrations/20261222_admin_manage_gifts.sql no Supabase ou adiciona SUPABASE_SERVICE_ROLE_KEY na Vercel.',
+      }
+    }
+    giftSlug = String((existing as { slug?: string }).slug ?? '')
+    const c = (existing as { content?: unknown }).content
+    existingContent = (c && typeof c === 'object' ? c : {}) as Record<string, unknown>
+  }
+
+  let nextMusic = existingContent.music
+  if (formData.has('musicJson')) {
+    const musicRaw = safeJsonParse(formData.get('musicJson'), { mode: 'none' })
+    const musicResult = giftMusicSchema.safeParse(musicRaw)
+    if (!musicResult.success) {
+      return { error: musicResult.error.issues[0]?.message ?? 'Configuração de música inválida.' }
+    }
+    nextMusic = musicResult.data
+  }
+
+  const nextContent = {
+    ...existingContent,
+    ...parsed.data,
+    music: nextMusic,
+  }
+
+  if (hasServiceRole) {
+    const admin = createAdminClient()
+    const updatePayload: Record<string, unknown> = {
+      template_slug: template.slug,
+      status: statusParsed.data,
+      content: nextContent,
+    }
+    if (statusParsed.data === 'published') {
+      updatePayload.published_at = new Date().toISOString()
+    }
+    const { error } = await admin.from('gifts').update(updatePayload).eq('id', giftId)
+    if (error) return { error: 'Não foi possível atualizar o presente.' }
+  } else {
+    const { data, error } = await supabase.rpc('admin_update_gift', {
+      p_gift_id: giftId,
+      p_template_slug: template.slug,
+      p_status: statusParsed.data,
+      p_content: nextContent,
+    })
+    if (error || !data || data.ok !== true) {
+      return { error: 'Não foi possível atualizar o presente.' }
+    }
+  }
+
+  revalidatePath('/admin')
+  revalidatePath(`/admin/presentes/${giftId}`)
+  revalidatePath('/conta')
+  revalidatePath(`/conta/presentes/${giftId}`)
+  if (giftSlug) revalidatePath(`/p/${giftSlug}`)
+  return { ok: 'Presente atualizado com sucesso!' }
+}
+
+export async function adminDeleteGift(giftId: string) {
+  const { supabase, user } = await requireUser()
+  if (!isAdminUser(user)) redirect('/admin/login?erro=acesso')
+  if (!z.uuid().safeParse(giftId).success) redirect('/admin?vista=presentes')
+
+  const hasServiceRole = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY)
+  if (hasServiceRole) {
+    const admin = createAdminClient()
+    await admin.from('gifts').delete().eq('id', giftId)
+  } else {
+    await supabase.rpc('admin_delete_gift', { p_gift_id: giftId })
+  }
+
+  revalidatePath('/admin')
+  revalidatePath('/conta')
+  redirect('/admin?vista=presentes&apagado=1')
 }
 
 export async function signOut() {

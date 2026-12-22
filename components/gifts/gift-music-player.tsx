@@ -1,29 +1,31 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { ExternalLink, Music2, Pause, Play, Volume2, VolumeX, X } from 'lucide-react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { ExternalLink, Music2, Pause, Play } from 'lucide-react'
 import { getLibraryTrack } from '@/config/music-library'
 import { parseAuthorizedMusicLink } from '@/lib/music'
 import type { GiftMusic } from '@/types/gift'
+
+export type GiftMusicPlayerHandle = {
+  playNow: () => void
+}
 
 function midiToFreq(midi: number) {
   return 440 * Math.pow(2, (midi - 69) / 12)
 }
 
-export function GiftMusicPlayer({
-  music,
-  primary,
-  surface,
-  autoPlaySignal,
-}: {
-  music?: GiftMusic
-  primary: string
-  surface: string
-  autoPlaySignal: number
-}) {
+export const GiftMusicPlayer = forwardRef<
+  GiftMusicPlayerHandle,
+  {
+    music?: GiftMusic
+    primary: string
+    surface: string
+  }
+>(function GiftMusicPlayer({ music, primary, surface }, ref) {
   const [playing, setPlaying] = useState(false)
-  const [expanded, setExpanded] = useState(false)
+  const [linkActive, setLinkActive] = useState(false)
   const audioRef = useRef<HTMLAudioElement | null>(null)
+  const iframeRef = useRef<HTMLIFrameElement | null>(null)
   const ctxRef = useRef<AudioContext | null>(null)
   const timerRef = useRef<number | null>(null)
   const stopFlagRef = useRef(true)
@@ -49,7 +51,9 @@ export function GiftMusicPlayer({
     stopSynth()
     stopFlagRef.current = false
 
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
     if (!AudioCtx) return
 
     const ctx = new AudioCtx()
@@ -71,7 +75,6 @@ export function GiftMusicPlayer({
       if (stopFlagRef.current || !ctxRef.current) return
       const startTime = ctx.currentTime + 0.05
 
-      // Melody voice
       let mTime = startTime
       for (const [midi, beats] of libraryTrack.melody) {
         const dur = beats * beatSec
@@ -93,7 +96,6 @@ export function GiftMusicPlayer({
         mTime += dur
       }
 
-      // Warm bass pad voice
       let bTime = startTime
       for (const [midi, beats] of libraryTrack.bass) {
         const dur = beats * beatSec
@@ -115,11 +117,49 @@ export function GiftMusicPlayer({
         bTime += dur
       }
 
-      timerRef.current = window.setTimeout(scheduleLoop, Math.max(500, (loopDurationSec - 0.1) * 1000))
+      timerRef.current = window.setTimeout(
+        scheduleLoop,
+        Math.max(500, (loopDurationSec - 0.1) * 1000),
+      )
     }
 
     scheduleLoop()
   }, [libraryTrack, stopSynth])
+
+  const sendYouTubeCommand = useCallback((func: 'playVideo' | 'pauseVideo') => {
+    try {
+      iframeRef.current?.contentWindow?.postMessage(
+        JSON.stringify({ event: 'command', func, args: [] }),
+        '*',
+      )
+    } catch {
+      // Ignore cross-origin postMessage errors
+    }
+  }, [])
+
+  // Executes synchronously inside the "Abrir presente" click handler so mobile/iPhone Safari permits autoplay
+  const playNow = useCallback(() => {
+    if (mode === 'library' && libraryTrack) {
+      startSynth()
+      setPlaying(true)
+    } else if (mode === 'device' && audioRef.current) {
+      audioRef.current
+        .play()
+        .then(() => setPlaying(true))
+        .catch(() => setPlaying(false))
+    } else if (mode === 'link' && parsedLink) {
+      if (parsedLink.provider === 'youtube') {
+        setLinkActive(true)
+        setPlaying(true)
+        sendYouTubeCommand('playVideo')
+      } else {
+        setLinkActive(true)
+        setPlaying(true)
+      }
+    }
+  }, [mode, libraryTrack, parsedLink, startSynth, sendYouTubeCommand])
+
+  useImperativeHandle(ref, () => ({ playNow }), [playNow])
 
   useEffect(() => {
     return () => {
@@ -130,35 +170,17 @@ export function GiftMusicPlayer({
     }
   }, [stopSynth])
 
-  useEffect(() => {
-    if (autoPlaySignal <= 0) return
-    if (mode === 'library' && libraryTrack) {
-      startSynth()
-      setPlaying(true)
-    } else if (mode === 'device' && audioRef.current) {
-      audioRef.current
-        .play()
-        .then(() => setPlaying(true))
-        .catch(() => setPlaying(false))
-    } else if (mode === 'link' && parsedLink) {
-      setExpanded(true)
-    }
-  }, [autoPlaySignal, mode, libraryTrack, parsedLink, startSynth])
-
   if (mode === 'none') return null
   if (mode === 'library' && !libraryTrack) return null
   if (mode === 'link' && !parsedLink) return null
   if (mode === 'device' && !music?.url) return null
 
   const displayTitle =
-    music?.title || libraryTrack?.title || (parsedLink ? `Música no ${parsedLink.label}` : 'Música de fundo')
+    music?.title?.trim() ||
+    libraryTrack?.title ||
+    (parsedLink ? `Música (${parsedLink.label})` : 'Música de fundo')
 
   function togglePlayback() {
-    if (mode === 'link') {
-      setExpanded((v) => !v)
-      return
-    }
-
     if (mode === 'library') {
       if (playing) {
         stopSynth()
@@ -180,93 +202,102 @@ export function GiftMusicPlayer({
           .then(() => setPlaying(true))
           .catch(() => setPlaying(false))
       }
+      return
+    }
+
+    if (mode === 'link' && parsedLink) {
+      if (!linkActive) {
+        setLinkActive(true)
+        setPlaying(true)
+        return
+      }
+      if (parsedLink.provider === 'youtube') {
+        if (playing) {
+          sendYouTubeCommand('pauseVideo')
+          setPlaying(false)
+        } else {
+          sendYouTubeCommand('playVideo')
+          setPlaying(true)
+        }
+      } else {
+        // Spotify embeds don't expose play/pause postMessage without visible iframe, so toggle link audio mount
+        setLinkActive(false)
+        setPlaying(false)
+      }
     }
   }
 
   return (
-    <div className="no-print fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 flex flex-col items-end gap-2 sm:right-6">
+    <div className="no-print fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 flex items-center gap-1.5 sm:right-6">
       {mode === 'device' && music?.url && (
         <audio
           ref={audioRef}
           src={music.url}
           loop
           playsInline
-          preload="metadata"
+          preload="auto"
           onPause={() => setPlaying(false)}
           onPlay={() => setPlaying(true)}
         />
       )}
 
-      {mode === 'link' && parsedLink && expanded && (
-        <div
-          className="w-[min(92vw,340px)] overflow-hidden rounded-2xl border shadow-2xl"
-          style={{ backgroundColor: surface, borderColor: `${primary}33` }}
-        >
-          <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs font-semibold" style={{ color: primary }}>
-            <span className="flex items-center gap-1.5 truncate">
-              <Music2 className="size-3.5 shrink-0" />
-              {displayTitle}
-            </span>
-            <div className="flex items-center gap-1">
-              <a
-                href={parsedLink.openUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex size-7 items-center justify-center rounded-full opacity-75 hover:opacity-100"
-                aria-label={`Abrir no ${parsedLink.label}`}
-              >
-                <ExternalLink className="size-3.5" />
-              </a>
-              <button
-                type="button"
-                onClick={() => setExpanded(false)}
-                className="inline-flex size-7 items-center justify-center rounded-full opacity-75 hover:opacity-100"
-                aria-label="Minimizar leitor"
-              >
-                <X className="size-3.5" />
-              </button>
-            </div>
-          </div>
-          <iframe
-            title={displayTitle}
-            src={parsedLink.embedUrl}
-            width="100%"
-            height={parsedLink.provider === 'spotify' ? '152' : '190'}
-            allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-            loading="lazy"
-            className="block border-0"
-          />
-        </div>
+      {/* Visually hidden audio-only embed for YouTube/Spotify so the video/player NEVER covers the gift */}
+      {mode === 'link' && parsedLink && linkActive && (
+        <iframe
+          ref={iframeRef}
+          title={displayTitle}
+          src={parsedLink.embedUrl}
+          width={1}
+          height={1}
+          tabIndex={-1}
+          aria-hidden="true"
+          allow="autoplay; encrypted-media; picture-in-picture"
+          className="pointer-events-none fixed -left-[9999px] size-px opacity-0"
+        />
       )}
 
       <button
         type="button"
         onClick={togglePlayback}
-        className="inline-flex min-h-11 items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold shadow-xl backdrop-blur transition active:scale-95"
-        style={{ backgroundColor: primary, color: surface, boxShadow: `0 12px 30px -10px ${primary}88` }}
-        aria-label={
-          mode === 'link'
-            ? expanded
-              ? 'Ocultar música'
-              : 'Ouvir música'
-            : playing
-              ? 'Pausar música'
-              : 'Tocar música'
-        }
+        className="inline-flex min-h-11 max-w-[min(78vw,260px)] items-center gap-2 rounded-full px-3.5 py-2 text-xs font-semibold shadow-xl backdrop-blur transition active:scale-95"
+        style={{
+          backgroundColor: primary,
+          color: surface,
+          boxShadow: `0 12px 30px -10px ${primary}88`,
+        }}
+        aria-label={playing ? `Pausar ${displayTitle}` : `Tocar ${displayTitle}`}
       >
-        {mode === 'link' ? (
-          expanded ? (
-            <VolumeX className="size-4 shrink-0" />
+        <span
+          className="inline-flex size-7 shrink-0 items-center justify-center rounded-full"
+          style={{ backgroundColor: `${surface}22` }}
+        >
+          {playing ? (
+            <Pause className="size-3.5" aria-hidden="true" />
           ) : (
-            <Volume2 className="size-4 shrink-0" />
-          )
-        ) : playing ? (
-          <Pause className="size-4 shrink-0" />
-        ) : (
-          <Play className="size-4 shrink-0" />
-        )}
-        <span className="max-w-36 truncate">{displayTitle}</span>
+            <Play className="size-3.5 translate-x-[1px]" aria-hidden="true" />
+          )}
+        </span>
+        <Music2
+          className={`size-3.5 shrink-0 ${playing ? 'animate-pulse motion-reduce:animate-none' : 'opacity-80'}`}
+          aria-hidden="true"
+        />
+        <span className="truncate">{displayTitle}</span>
       </button>
+
+      {/* Discreet link icon for Spotify (since browsers may require opening Spotify directly for playback) */}
+      {mode === 'link' && parsedLink?.provider === 'spotify' && (
+        <a
+          href={parsedLink.openUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Ouvir ${displayTitle} no Spotify`}
+          title="Abrir no Spotify"
+          className="inline-flex size-10 shrink-0 items-center justify-center rounded-full shadow-lg transition active:scale-95"
+          style={{ backgroundColor: surface, color: primary }}
+        >
+          <ExternalLink className="size-4" aria-hidden="true" />
+        </a>
+      )}
     </div>
   )
-}
+})

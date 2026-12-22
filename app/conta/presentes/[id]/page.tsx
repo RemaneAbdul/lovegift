@@ -3,10 +3,7 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { ArrowLeft, Eye } from 'lucide-react'
 import { z } from 'zod'
-import { CheckoutPanel } from '@/components/gifts/checkout-panel'
-import { DeleteGiftButton } from '@/components/gifts/delete-gift-button'
-import { GiftEditor } from '@/components/gifts/gift-editor'
-import { RsvpPanel } from '@/components/gifts/rsvp-panel'
+import { GiftEditorWorkspace } from '@/components/gifts/gift-editor-workspace'
 import { Button } from '@/components/ui/button'
 import { packages } from '@/config/packages'
 import { getTemplate } from '@/config/templates'
@@ -97,39 +94,27 @@ export default async function GiftEditorPage({ params }: { params: Promise<{ id:
         </Button>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
-        <div className="lg:col-span-7">
-          <GiftEditor
-            giftId={gift.id}
-            userId={user.id}
-            initialTemplateSlug={gift.template_slug}
-            initialContent={gift.content}
-            maxPhotos={pkg.limits.maxPhotos}
-            maxVideos={pkg.limits.maxVideos}
-            hasMusic={pkg.limits.music}
-            hasCountdown={pkg.limits.countdown}
-            isWedding={isWedding}
-          />
-        </div>
-
-        <div className="flex flex-col gap-4 lg:sticky lg:top-24 lg:col-span-5">
-          <CheckoutPanel
-            giftId={gift.id}
-            giftSlug={gift.slug}
-            giftStatus={gift.status}
-            giftTitle={gift.content?.title || template?.name}
-            isPaid={isPaid}
-            packageName={pkg.name}
-            priceMzn={pkg.price}
-            hasQrCode={pkg.limits.qrCode}
-            latestPayment={latestPayment}
-          />
-
-          {isWedding && <RsvpPanel giftId={gift.id} initialRsvps={rsvps} setupPending={rsvpSetupPending} />}
-
-          <DeleteGiftButton giftId={gift.id} giftTitle={gift.content?.title || template?.name} />
-        </div>
-      </div>
+      <GiftEditorWorkspace
+        giftId={gift.id}
+        giftSlug={gift.slug}
+        giftStatus={gift.status}
+        giftTitle={gift.content?.title || template?.name || 'Presente'}
+        userId={user.id}
+        initialTemplateSlug={gift.template_slug}
+        initialContent={gift.content}
+        packageName={pkg.name}
+        priceMzn={pkg.price}
+        maxPhotos={pkg.limits.maxPhotos}
+        maxVideos={pkg.limits.maxVideos}
+        hasMusic={pkg.limits.music}
+        hasCountdown={pkg.limits.countdown}
+        hasQrCode={pkg.limits.qrCode}
+        isWedding={isWedding}
+        isPaid={isPaid}
+        latestPayment={latestPayment}
+        rsvps={rsvps}
+        rsvpSetupPending={rsvpSetupPending}
+      />
     </div>
   )
 }

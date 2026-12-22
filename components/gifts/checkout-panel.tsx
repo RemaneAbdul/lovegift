@@ -1,9 +1,10 @@
 'use client'
 
 import Link from 'next/link'
-import { useActionState, useEffect, useState } from 'react'
+import { useActionState, useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
+  ArrowLeft,
   Check,
   CheckCircle2,
   Clock,
@@ -34,6 +35,8 @@ export function CheckoutPanel({
   priceMzn,
   hasQrCode,
   latestPayment,
+  onPaymentSubmitted,
+  onBackToEdit,
 }: {
   giftId: string
   giftSlug: string
@@ -44,6 +47,8 @@ export function CheckoutPanel({
   priceMzn: number
   hasQrCode: boolean
   latestPayment: PaymentRecord | null
+  onPaymentSubmitted?: (message: string) => void
+  onBackToEdit?: () => void
 }) {
   const boundAction = startCheckout.bind(null, giftId)
   const [state, action, pending] = useActionState<ActionState, FormData>(boundAction, undefined)
@@ -55,21 +60,30 @@ export function CheckoutPanel({
   )
   const [popup, setPopup] = useState<FeedbackPopupData | null>(null)
   const previewHref = `/conta/presentes/${giftId}/preview`
+  const onSubmittedRef = useRef(onPaymentSubmitted)
+  onSubmittedRef.current = onPaymentSubmitted
+  const lastHandledRef = useRef<ActionState>(undefined)
 
   const account = paymentAccounts[provider]
   const alreadyPaid = isPaid || giftStatus === 'published' || latestPayment?.status === 'paid'
 
   useEffect(() => {
-    if (state?.ok) {
+    if (!state || state === lastHandledRef.current) return
+    lastHandledRef.current = state
+    if (state.ok) {
+      if (onSubmittedRef.current) {
+        onSubmittedRef.current(state.ok)
+        return
+      }
       setPopup({
         id: Date.now(),
         type: 'success',
-        title: 'Transferência registada!',
+        title: 'Aguarda pela Actualização',
         message: state.ok,
         previewHref,
         previewLabel: 'Pré-visualizar',
       })
-    } else if (state?.error) {
+    } else if (state.error) {
       setPopup({
         id: Date.now(),
         type: 'error',
@@ -226,6 +240,16 @@ export function CheckoutPanel({
 
   return (
     <div className="flex flex-col gap-5 rounded-3xl border border-border bg-card p-5 shadow-sm sm:p-6">
+      {onBackToEdit && (
+        <button
+          type="button"
+          onClick={onBackToEdit}
+          className="inline-flex w-fit items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-primary"
+        >
+          <ArrowLeft className="size-4" aria-hidden="true" />
+          Voltar a editar o presente
+        </button>
+      )}
       <div className="flex items-start justify-between gap-3 border-b border-border pb-4">
         <div>
           <p className="text-xs font-semibold tracking-[0.18em] text-accent uppercase">Publicar presente</p>
