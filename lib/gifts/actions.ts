@@ -192,6 +192,7 @@ export async function updateGiftContent(
     signature: formData.get('signature'),
     closingMessage: formData.get('closingMessage'),
     musicUrl: formData.get('musicUrl') ?? '',
+    videos: (() => { try { return JSON.parse(String(formData.get('videosJson') ?? '[]')) } catch { return [] } })(),
     specialDate: formData.get('specialDate') ?? '',
     counterLabel: formData.get('counterLabel') ?? '',
     counterMode: formData.get('counterMode') || undefined,
@@ -207,6 +208,9 @@ export async function updateGiftContent(
 
   const pkg = packages.find((p) => p.slug === gift.package_slug)
   const maxPhotos = pkg?.limits.maxPhotos ?? 5
+  const videos = Array.isArray(parsed.data.videos) ? parsed.data.videos : []
+  const maxVideos = pkg?.limits.maxVideos ?? 0
+  if (videos.length > maxVideos) return { error: `O teu pacote permite no máximo ${maxVideos} vídeos.` }
   if (photosResult.data.length > maxPhotos) {
     return { error: `O teu pacote permite no máximo ${maxPhotos} fotografias.` }
   }
