@@ -119,6 +119,15 @@ export function GiftExperience({
               </motion.section>
             )}
 
+            {content.videos && content.videos.length > 0 && (
+              <section aria-label="Vídeos de recordações" className="mx-auto flex max-w-4xl flex-col gap-10 px-6 py-12">
+                {content.videos.map((video, i) => <motion.figure key={video.src} {...fadeUp} className="flex flex-col gap-3">
+                  <video controls playsInline preload="metadata" src={video.src} className="w-full max-h-[70vh] rounded-3xl bg-black shadow-2xl" />
+                  {video.caption && <figcaption className={`${headingClass} text-xl italic opacity-90`}>{video.caption}</figcaption>}
+                </motion.figure>)}
+              </section>
+            )}
+
             {content.photos.length > 0 && (
               <section aria-label="Galeria de recordações" className="mx-auto flex max-w-4xl flex-col gap-16 px-6 py-12">
                 {content.photos.map((p, i) => (
