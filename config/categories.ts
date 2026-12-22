@@ -32,7 +32,7 @@ export type Category = z.infer<typeof categorySchema>
 const rawCategories: Category[] = [
   {
     slug: 'romantic',
-    name: 'Romantic',
+    name: 'Romântico',
     label: 'Amor e relacionamento',
     description: 'Para dizer o que o coração sente, com fotografias, cartas e a vossa música.',
     image: '/images/categories/romantic.png',
@@ -43,7 +43,7 @@ const rawCategories: Category[] = [
   },
   {
     slug: 'birthday',
-    name: 'Birthday',
+    name: 'Aniversário',
     label: 'Aniversários',
     description: 'Uma celebração digital cheia de recordações para o dia mais especial do ano.',
     image: '/images/categories/birthday.png',
@@ -54,7 +54,7 @@ const rawCategories: Category[] = [
   },
   {
     slug: 'proposal',
-    name: 'Proposal',
+    name: 'Pedido de namoro',
     label: 'Pedidos de namoro',
     description: 'Faz a pergunta mais importante de uma forma que ninguém vai esquecer.',
     image: '/images/categories/proposal.png',
@@ -65,7 +65,7 @@ const rawCategories: Category[] = [
   },
   {
     slug: 'apology',
-    name: 'Apology',
+    name: 'Pedido de desculpa',
     label: 'Pedidos de desculpa',
     description: 'Palavras sinceras, com cuidado e tempo, para reconstruir pontes.',
     image: '/images/categories/apology.png',
@@ -76,7 +76,7 @@ const rawCategories: Category[] = [
   },
   {
     slug: 'wedding',
-    name: 'Wedding',
+    name: 'Casamento',
     label: 'Casamentos',
     description: 'Convites digitais, a história do casal e a contagem para o grande dia.',
     image: '/images/categories/wedding.png',
@@ -87,7 +87,7 @@ const rawCategories: Category[] = [
   },
   {
     slug: 'family',
-    name: 'Family',
+    name: 'Família',
     label: 'Família',
     description: 'Para mães, pais, avós e todos os que fazem de uma casa um lar.',
     image: '/images/categories/family.png',
@@ -98,7 +98,7 @@ const rawCategories: Category[] = [
   },
   {
     slug: 'friendship',
-    name: 'Friendship',
+    name: 'Amizade',
     label: 'Amizade',
     description: 'Celebra quem está sempre lá — nas gargalhadas e nos dias difíceis.',
     image: '/images/categories/friendship.png',
@@ -109,7 +109,7 @@ const rawCategories: Category[] = [
   },
   {
     slug: 'special-moments',
-    name: 'Special Moments',
+    name: 'Momentos especiais',
     label: 'Datas especiais',
     description: 'Conquistas, despedidas, reencontros: momentos que merecem ser guardados.',
     image: '/images/categories/special.png',
@@ -120,7 +120,7 @@ const rawCategories: Category[] = [
   },
   {
     slug: 'anniversary',
-    name: 'Anniversary',
+    name: 'Aniversário de relação',
     label: 'Aniversário de relação',
     description: 'Cada dia juntos conta. Mostra a vossa jornada com um contador vivo.',
     image: '/images/demo/romance-2.png',
@@ -131,7 +131,7 @@ const rawCategories: Category[] = [
   },
   {
     slug: 'graduation',
-    name: 'Graduation',
+    name: 'Formatura',
     label: 'Formatura',
     description: 'Anos de esforço merecem uma homenagem à altura da conquista.',
     image: '/images/categories/special.png',
