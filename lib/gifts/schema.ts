@@ -55,7 +55,7 @@ export const providerRefSchema = z
   .optional()
   .transform((v) => (v && v.length > 0 ? v : undefined))
 
-export const packageSlugSchema = z.literal('basico')
+export const packageSlugSchema = z.enum(['basico', 'especial', 'premium', 'wedding'])
 
 export const paymentProviderSchema = z.enum(['emola', 'bim'])
 
