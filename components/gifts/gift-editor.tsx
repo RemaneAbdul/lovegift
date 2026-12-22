@@ -12,6 +12,7 @@ import {
   ImagePlus,
   Loader2,
   Music,
+  ListMusic,
   Video,
   Save,
   Trash2,
@@ -51,6 +52,7 @@ export function GiftEditor({
   const [photos, setPhotos] = useState<GiftPhoto[]>(Array.isArray(initialContent?.photos) ? initialContent.photos : [])
   const [uploading, setUploading] = useState(false)
   const [musicUrl, setMusicUrl] = useState(initialContent.musicUrl ?? '')
+  const [musicLink, setMusicLink] = useState('')
   const [uploadingMusic, setUploadingMusic] = useState(false)
   const [photoMessage, setPhotoMessage] = useState<{ type: 'error' | 'ok'; text: string } | null>(null)
   const [popup, setPopup] = useState<FeedbackPopupData | null>(null)
@@ -213,6 +215,27 @@ export function GiftEditor({
       setPhotoMessage({ type: 'ok', text: 'Música carregada. Clica em Guardar alterações para a incluir no presente.' })
     } catch { setPhotoMessage({ type: 'error', text: 'Não foi possível carregar a música. Tenta novamente.' }) }
     finally { setUploadingMusic(false) }
+  }
+
+  function chooseLibraryMusic(url: string, title: string) {
+    setMusicUrl(url)
+    setMusicLink('')
+    setPhotoMessage({ type: 'ok', text: `“${title}” seleccionada. Guarda as alterações para a incluir no presente.` })
+  }
+
+  function addMusicByLink() {
+    const raw = musicLink.trim()
+    try {
+      const parsed = new URL(raw)
+      const blockedHosts = ['youtube.com', 'www.youtube.com', 'youtu.be', 'spotify.com', 'open.spotify.com', 'soundcloud.com', 'www.soundcloud.com', 'tiktok.com', 'www.tiktok.com']
+      if (parsed.protocol !== 'https:' || blockedHosts.some((host) => parsed.hostname === host || parsed.hostname.endsWith(`.\${host}`))) {
+        throw new Error('Usa um link HTTPS directo para um ficheiro de áudio. Links do YouTube, Spotify e redes sociais não são reproduzíveis aqui.')
+      }
+      setMusicUrl(parsed.toString())
+      setPhotoMessage({ type: 'ok', text: 'Link de música adicionado. Testa a reprodução e guarda as alterações.' })
+    } catch (error) {
+      setPhotoMessage({ type: 'error', text: error instanceof Error ? error.message : 'Indica um link HTTPS válido para áudio.' })
+    }
   }
 
   async function handleVideoChange(event: React.ChangeEvent<HTMLInputElement>) {
@@ -391,16 +414,46 @@ export function GiftEditor({
         )}
       </section>
 
-      <section className="flex flex-col gap-3 rounded-2xl border border-border bg-background/60 p-4">
+      <section className="flex flex-col gap-4 rounded-2xl border border-border bg-background/60 p-4">
         <div className="flex items-center gap-2">
           <Music className="size-5 text-primary" aria-hidden="true" />
-          <div><h3 className="text-sm font-semibold text-primary">Música de fundo</h3><p className="text-xs text-muted-foreground">Adiciona uma música para acompanhar o presente (MP3, M4A, AAC, OGG, WAV ou WebM; até 10 MB).</p></div>
+          <div><h3 className="text-sm font-semibold text-primary">Música de fundo</h3><p className="text-xs text-muted-foreground">Escolhe uma música da biblioteca, cola um link directo ou carrega um ficheiro do teu dispositivo.</p></div>
         </div>
-        <label className="inline-flex h-10 w-fit cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-medium hover:bg-muted">
-          {uploadingMusic ? <Loader2 className="size-4 animate-spin" /> : <Music className="size-4" />}{uploadingMusic ? "A carregar música..." : musicUrl ? "Substituir música" : "Adicionar música"}
-          <input type="file" accept="audio/mpeg,audio/mp4,audio/aac,audio/ogg,audio/wav,audio/webm" disabled={uploadingMusic} onChange={handleMusicChange} className="sr-only" />
-        </label>
-        {musicUrl ? <div className="flex flex-col gap-2"><audio controls preload="none" src={musicUrl} className="w-full" /><button type="button" onClick={() => setMusicUrl("")} className="self-start text-xs font-medium text-destructive hover:underline">Remover música</button></div> : <p className="text-xs text-muted-foreground">Ainda não foi adicionada música. A opção é facultativa.</p>}
+
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center gap-2 text-sm font-semibold"><ListMusic className="size-4 text-primary" /> Biblioteca LOVEGIFT</div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {[
+              { title: 'Piano — To Be Free', mood: 'Piano romântico · 45 segundos', url: 'https://commons.wikimedia.org/wiki/Special:Redirect/file/03may2020-tobefree.mp3', credit: 'Tobias ToBeFree Frei · CC BY-SA 4.0' },
+              { title: 'Tango Romantic', mood: 'Instrumental romântico · 1:34', url: 'https://www.free-stock-music.com/music/peritune-tango-romantic.mp3', credit: 'PeriTune · CC BY 4.0' },
+            ].map((track) => (
+              <div key={track.title} className={`flex flex-col gap-2 rounded-xl border p-3 ${musicUrl === track.url ? 'border-primary bg-primary/5' : 'border-border bg-card'}`}>
+                <div><p className="text-sm font-medium">{track.title}</p><p className="text-xs text-muted-foreground">{track.mood}</p><p className="text-[11px] text-muted-foreground">Crédito: {track.credit}</p></div>
+                <button type="button" onClick={() => chooseLibraryMusic(track.url, track.title)} className="self-start rounded-full border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted">{musicUrl === track.url ? 'Seleccionada' : 'Usar esta música'}</button>
+              </div>
+            ))}
+          </div>
+          <p className="text-[11px] text-muted-foreground">As músicas da biblioteca são disponibilizadas por fontes externas com licenças indicadas. A reprodução depende da disponibilidade dessas fontes.</p>
+        </div>
+
+        <div className="flex flex-col gap-2 border-t border-border pt-3">
+          <label className="text-sm font-semibold" htmlFor="gift-music-link">Música por link</label>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input id="gift-music-link" type="url" inputMode="url" value={musicLink} onChange={(e) => setMusicLink(e.target.value)} placeholder="https://exemplo.com/musica.mp3" className={inputClass} />
+            <Button type="button" variant="outline" onClick={addMusicByLink} disabled={!musicLink.trim()} className="shrink-0">Usar link</Button>
+          </div>
+          <p className="text-xs text-muted-foreground">O link deve apontar directamente para um ficheiro de áudio HTTPS. Links de páginas do YouTube, Spotify e redes sociais não funcionam como ficheiro de música.</p>
+        </div>
+
+        <div className="flex flex-col gap-2 border-t border-border pt-3">
+          <label className="text-sm font-semibold">Carregar música do dispositivo</label>
+          <p className="text-xs text-muted-foreground">Continua disponível em Android, iPhone e computador. No iPhone, escolhe o ficheiro através da aplicação Ficheiros.</p>
+          <label className="inline-flex h-10 w-fit cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-medium hover:bg-muted">
+            {uploadingMusic ? <Loader2 className="size-4 animate-spin" /> : <Music className="size-4" />}{uploadingMusic ? "A carregar música..." : "Escolher ficheiro"}
+            <input type="file" accept="audio/mpeg,audio/mp4,audio/aac,audio/ogg,audio/wav,audio/webm,.mp3,.m4a,.aac,.ogg,.wav,.webm" disabled={uploadingMusic} onChange={handleMusicChange} className="sr-only" />
+          </label>
+        </div>
+        {musicUrl ? <div className="flex flex-col gap-2 rounded-xl border border-primary/20 bg-card p-3"><p className="text-xs font-medium text-primary">Música seleccionada — pré-visualização</p><audio controls preload="none" src={musicUrl} className="w-full" /><button type="button" onClick={() => setMusicUrl("")} className="self-start text-xs font-medium text-destructive hover:underline">Remover música</button></div> : <p className="text-xs text-muted-foreground">Ainda não foi adicionada música. A opção é facultativa.</p>}
       </section>
 
       <form action={action} className="flex flex-col gap-5">
