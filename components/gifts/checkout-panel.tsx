@@ -10,6 +10,7 @@ import {
   Copy,
   ExternalLink,
   Loader2,
+  Printer,
   QrCode,
   Share2,
 } from 'lucide-react'
@@ -27,6 +28,8 @@ export function CheckoutPanel({
   giftId,
   giftSlug,
   giftStatus,
+  giftTitle,
+  isPaid = false,
   packageName,
   priceMzn,
   hasQrCode,
@@ -35,6 +38,8 @@ export function CheckoutPanel({
   giftId: string
   giftSlug: string
   giftStatus: GiftStatus
+  giftTitle?: string
+  isPaid?: boolean
   packageName: string
   priceMzn: number
   hasQrCode: boolean
@@ -52,6 +57,7 @@ export function CheckoutPanel({
   const previewHref = `/conta/presentes/${giftId}/preview`
 
   const account = paymentAccounts[provider]
+  const alreadyPaid = isPaid || giftStatus === 'published' || latestPayment?.status === 'paid'
 
   useEffect(() => {
     if (state?.ok) {
@@ -76,7 +82,7 @@ export function CheckoutPanel({
   const baseUrl = siteConfig.url.replace(/\/$/, '')
   const publicUrl = `${baseUrl}/p/${giftSlug}`
   const whatsappShareUrl = `https://wa.me/?text=${encodeURIComponent(`Preparei um presente digital especial para ti: ${publicUrl}`)}`
-  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=280x280&color=741f3d&bgcolor=ffffff&data=${encodeURIComponent(publicUrl)}`
+  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=360x360&color=741f3d&bgcolor=ffffff&data=${encodeURIComponent(publicUrl)}`
 
   async function handleCopyLink() {
     try {
@@ -94,6 +100,28 @@ export function CheckoutPanel({
     } catch {
       // Ignore clipboard failures
     }
+  }
+
+  function handlePrintQr() {
+    const win = window.open('', '_blank', 'width=520,height=640')
+    if (!win) return
+    const safeTitle = (giftTitle || 'Presente LOVEGIFT').replace(/[<>&"]/g, '')
+    win.document.write(`<!doctype html><html lang="pt-MZ"><head><meta charset="utf-8"><title>QR Code — ${safeTitle}</title>
+      <style>
+        body { font-family: Georgia, serif; text-align: center; padding: 48px 24px; color: #741f3d; background: #fff9f4; }
+        .card { max-width: 360px; margin: 0 auto; border: 2px solid #ecdbe1; border-radius: 24px; padding: 32px; background: #fff; }
+        img { width: 240px; height: 240px; margin: 20px auto; display: block; border-radius: 12px; }
+        p { font-family: system-ui, sans-serif; font-size: 13px; color: #666; word-break: break-all; }
+        @media print { body { background: #fff; } .no-print { display: none; } }
+      </style></head><body>
+      <div class="card">
+        <div style="font-size:11px;letter-spacing:0.25em;text-transform:uppercase;color:#c45a78;font-family:system-ui,sans-serif;font-weight:700;">LOVEGIFT</div>
+        <h1 style="margin:10px 0 6px;font-size:26px;">${safeTitle}</h1>
+        <p>Aponta a câmara do telemóvel para abrir</p>
+        <img src="${qrUrl}" alt="QR Code" onload="window.print()" />
+        <p>${publicUrl}</p>
+      </div></body></html>`)
+    win.document.close()
   }
 
   async function handleCopyAccount() {
@@ -114,17 +142,18 @@ export function CheckoutPanel({
     }
   }
 
-  if (giftStatus === 'published') {
+  // Already paid: NEVER show e-Mola / BIM payment methods again
+  if (alreadyPaid) {
     return (
-      <div className="flex flex-col gap-5 rounded-3xl border border-primary/20 bg-card p-6 shadow-sm">
+      <div className="flex flex-col gap-5 rounded-3xl border border-primary/20 bg-card p-5 shadow-sm sm:p-6">
         <div className="flex items-start gap-3">
           <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-secondary text-primary">
             <CheckCircle2 className="size-5" aria-hidden="true" />
           </span>
           <div>
-            <h2 className="font-serif text-2xl font-semibold text-primary">Presente publicado!</h2>
+            <h2 className="font-serif text-2xl font-semibold text-primary">Presente pago e publicado!</h2>
             <p className="text-sm text-muted-foreground">
-              O link exclusivo já está ativo e pronto para surpreender.
+              Podes continuar a editar o conteúdo sempre que quiseres — o link abaixo mantém-se atualizado.
             </p>
           </div>
         </div>
@@ -135,7 +164,7 @@ export function CheckoutPanel({
             readOnly
             value={publicUrl}
             aria-label="Link exclusivo do presente"
-            className="w-full bg-transparent text-xs font-medium text-foreground outline-none"
+            className="min-w-0 flex-1 bg-transparent text-xs font-medium text-foreground outline-none"
           />
           <Button type="button" variant="ghost" size="sm" onClick={handleCopyLink} className="shrink-0 rounded-lg">
             {copiedLink ? <Check className="size-4 text-primary" /> : <Copy className="size-4" />}
@@ -172,14 +201,21 @@ export function CheckoutPanel({
               height={200}
               className="rounded-xl border border-border bg-white p-2"
             />
-            <a
-              href={qrUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-xs font-semibold text-primary underline underline-offset-4"
-            >
-              Abrir QR Code em tamanho grande
-            </a>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={handlePrintQr} className="h-9 rounded-full px-4">
+                <Printer className="size-4" aria-hidden="true" />
+                Imprimir QR
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-9 rounded-full px-4"
+                render={<a href={qrUrl} target="_blank" rel="noopener noreferrer" />}
+                nativeButton={false}
+              >
+                Abrir imagem
+              </Button>
+            </div>
           </div>
         )}
 
@@ -189,7 +225,7 @@ export function CheckoutPanel({
   }
 
   return (
-    <div className="flex flex-col gap-5 rounded-3xl border border-border bg-card p-6 shadow-sm">
+    <div className="flex flex-col gap-5 rounded-3xl border border-border bg-card p-5 shadow-sm sm:p-6">
       <div className="flex items-start justify-between gap-3 border-b border-border pb-4">
         <div>
           <p className="text-xs font-semibold tracking-[0.18em] text-accent uppercase">Publicar presente</p>
@@ -251,7 +287,7 @@ export function CheckoutPanel({
               return (
                 <label
                   key={item}
-                  className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border px-3 py-3 text-center transition ${
+                  className={`flex min-h-24 cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border px-3 py-3 text-center transition ${
                     selected
                       ? 'border-primary bg-secondary/80 text-primary shadow-sm ring-2 ring-primary/15'
                       : 'border-border bg-background text-foreground/80 hover:border-accent'
@@ -346,19 +382,16 @@ export function CheckoutPanel({
         </label>
 
         <label className="flex flex-col gap-1.5 text-sm font-medium">
-          4. Música pretendida (opcional)
+          4. Música pretendida (nota opcional para o admin)
           <textarea
             name="musicRequest"
             value={musicRequest}
             onChange={(event) => setMusicRequest(event.target.value)}
             maxLength={500}
-            rows={3}
-            placeholder="Cola o link da música (YouTube, Spotify, etc.) ou escreve o título e, se souberes, o artista."
-            className="min-h-24 w-full resize-y rounded-xl border border-input bg-background px-3.5 py-3 text-sm text-foreground outline-none transition placeholder:text-muted-foreground/70 focus:border-accent focus:ring-3 focus:ring-ring/25"
+            rows={2}
+            placeholder="Opcional: escreve o título ou link da música desejada."
+            className="min-h-20 w-full resize-y rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground outline-none transition placeholder:text-muted-foreground/70 focus:border-accent focus:ring-3 focus:ring-ring/25"
           />
-          <span className="text-xs font-normal text-muted-foreground">
-            Não precisas de carregar ficheiros. Envia apenas o link ou o nome da música que gostarias de ouvir no presente.
-          </span>
         </label>
 
         <Button type="submit" disabled={pending} className="h-12 rounded-full text-sm font-semibold">

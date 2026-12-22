@@ -59,6 +59,45 @@ const weddingDemo: GiftContent = {
     { src: '/images/categories/wedding.png', caption: 'O sim mais fácil' },
     { src: '/images/demo/romance-1.png', caption: 'Onde tudo começou' },
   ],
+  videos: [],
+  music: {
+    mode: 'library',
+    trackId: 'valsa-do-altar',
+    title: 'Valsa do Altar',
+    artist: 'Biblioteca LOVEGIFT',
+  },
+  customization: {
+    fontStyle: 'serif',
+    animationStyle: 'romantic',
+    galleryLayout: 'editorial',
+  },
+  coupleStory: {
+    howWeMet:
+      'Conhecemo-nos num sábado chuvoso em Maputo, numa livraria pequena onde ambos procurávamos o mesmo livro. Uma conversa de cinco minutos transformou-se num café de três horas.',
+    howItStarted:
+      'Meses depois, numa viagem pela costa, percebemos que rir juntos tornava qualquer lugar especial. Foi aí que decidimos caminhar lado a lado.',
+    specialMoments:
+      'A nossa primeira casa, as viagens improváveis em família e o pedido de casamento ao pôr-do-sol com toda a gente que amamos a torcer por nós.',
+    messageToGuests:
+      'Cada pessoa que recebe este convite faz parte da nossa história. Obrigado por caminharem connosco até este grande dia.',
+  },
+  eventInfo: {
+    coupleNames: 'Nádia & Carlos',
+    weddingDate: '2027-09-18',
+    weddingTime: '14:30',
+    ceremonyVenue: 'Capela de Santo António, Polana',
+    receptionVenue: 'Jardins da Costa do Sol',
+    address: 'Av. da Marginal, Maputo, Moçambique',
+    mapsUrl: 'https://www.google.com/maps/search/?api=1&query=Maputo+Marginal',
+    dressCode: 'Traje formal / Elegante (tons neutros ou pastel)',
+    program: [
+      { time: '14:00', title: 'Recepção dos convidados', description: 'Chegada e acomodação na capela' },
+      { time: '14:30', title: 'Cerimónia', description: 'Troca de votos e bênção' },
+      { time: '16:30', title: 'Cocktail & fotografias', description: 'Brinde ao pôr-do-sol no jardim' },
+      { time: '19:00', title: 'Jantar & celebração', description: 'Discursos, bolo e pista de dança' },
+    ],
+  },
+  rsvpEnabled: true,
 }
 
 const familyDemo: GiftContent = {

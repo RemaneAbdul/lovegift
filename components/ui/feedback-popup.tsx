@@ -62,7 +62,7 @@ export function FeedbackPopup({
     <div
       role={isError ? 'alertdialog' : 'status'}
       aria-live={isError ? 'assertive' : 'polite'}
-      className="fixed inset-x-4 bottom-5 z-[80] mx-auto max-w-md sm:inset-x-auto sm:right-6 sm:bottom-6 sm:w-full"
+      className="no-print fixed inset-x-3 bottom-[max(1rem,env(safe-area-inset-bottom))] z-[80] mx-auto max-w-md sm:inset-x-auto sm:right-6 sm:bottom-6 sm:w-full"
     >
       <div
         className={`overflow-hidden rounded-3xl border bg-card shadow-2xl shadow-primary/20 ${

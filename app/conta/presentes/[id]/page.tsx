@@ -6,13 +6,14 @@ import { z } from 'zod'
 import { CheckoutPanel } from '@/components/gifts/checkout-panel'
 import { DeleteGiftButton } from '@/components/gifts/delete-gift-button'
 import { GiftEditor } from '@/components/gifts/gift-editor'
+import { RsvpPanel } from '@/components/gifts/rsvp-panel'
 import { Button } from '@/components/ui/button'
 import { packages } from '@/config/packages'
 import { getTemplate } from '@/config/templates'
 import { getCurrentUser } from '@/lib/auth'
 import { statusLabels } from '@/lib/gifts/schema'
 import { createClient } from '@/lib/supabase/server'
-import type { GiftRecord, PaymentRecord } from '@/types/gift'
+import type { GiftRecord, PaymentRecord, WeddingRsvpRecord } from '@/types/gift'
 
 export const metadata: Metadata = {
   title: 'Editar presente',
@@ -35,17 +36,37 @@ export default async function GiftEditorPage({ params }: { params: Promise<{ id:
   if (!giftData || giftData.user_id !== user.id) notFound()
   const gift = giftData as GiftRecord
 
-  const { data: paymentData } = await supabase
+  const { data: paymentRows } = await supabase
     .from('payments')
     .select('id, gift_id, provider, phone, package_slug, amount_mzn, status, provider_ref, notes, created_at, confirmed_at')
     .eq('gift_id', gift.id)
     .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle()
+    .limit(5)
 
-  const latestPayment = (paymentData ?? null) as PaymentRecord | null
+  const payments = (paymentRows ?? []) as PaymentRecord[]
+  const paidPayment = payments.find((p) => p.status === 'paid') ?? null
+  const latestPayment = paidPayment ?? payments[0] ?? null
+  const isPaid = gift.status === 'published' || Boolean(paidPayment)
+
   const template = getTemplate(gift.template_slug)
   const pkg = packages.find((p) => p.slug === gift.package_slug) ?? packages[0]
+  const isWedding = gift.package_slug === 'wedding'
+
+  let rsvps: WeddingRsvpRecord[] = []
+  let rsvpSetupPending = false
+  if (isWedding) {
+    const { data: rsvpData, error: rsvpError } = await supabase
+      .from('wedding_rsvps')
+      .select('id, gift_id, guest_name, attending, companions, message, created_at')
+      .eq('gift_id', gift.id)
+      .order('created_at', { ascending: false })
+      .limit(500)
+    if (rsvpError) {
+      rsvpSetupPending = true
+    } else {
+      rsvps = (rsvpData ?? []) as WeddingRsvpRecord[]
+    }
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -60,6 +81,7 @@ export default async function GiftEditorPage({ params }: { params: Promise<{ id:
           </h1>
           <p className="text-sm text-muted-foreground">
             Modelo: <strong className="text-foreground">{template?.name ?? gift.template_slug}</strong>
+            {' · '}Pacote: <strong className="text-foreground">{pkg.name}</strong>
             {' · '}Estado: <strong className="text-foreground">{statusLabels[gift.status]}</strong>
           </p>
         </div>
@@ -80,10 +102,13 @@ export default async function GiftEditorPage({ params }: { params: Promise<{ id:
           <GiftEditor
             giftId={gift.id}
             userId={user.id}
+            initialTemplateSlug={gift.template_slug}
             initialContent={gift.content}
             maxPhotos={pkg.limits.maxPhotos}
             maxVideos={pkg.limits.maxVideos}
+            hasMusic={pkg.limits.music}
             hasCountdown={pkg.limits.countdown}
+            isWedding={isWedding}
           />
         </div>
 
@@ -92,13 +117,17 @@ export default async function GiftEditorPage({ params }: { params: Promise<{ id:
             giftId={gift.id}
             giftSlug={gift.slug}
             giftStatus={gift.status}
+            giftTitle={gift.content?.title || template?.name}
+            isPaid={isPaid}
             packageName={pkg.name}
             priceMzn={pkg.price}
             hasQrCode={pkg.limits.qrCode}
             latestPayment={latestPayment}
           />
 
-          {gift.status !== 'published' && <DeleteGiftButton giftId={gift.id} />}
+          {isWedding && <RsvpPanel giftId={gift.id} initialRsvps={rsvps} setupPending={rsvpSetupPending} />}
+
+          <DeleteGiftButton giftId={gift.id} giftTitle={gift.content?.title || template?.name} />
         </div>
       </div>
     </div>

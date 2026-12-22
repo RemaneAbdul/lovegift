@@ -1,8 +1,59 @@
-export type GiftVideo = { src: string; caption?: string }
-
 export type GiftPhoto = {
   src: string
   caption?: string
+}
+
+export type GiftVideo = {
+  src: string
+  caption?: string
+}
+
+export type GiftMusicMode = 'none' | 'library' | 'link' | 'device'
+
+export type GiftMusic = {
+  mode: GiftMusicMode
+  title?: string
+  artist?: string
+  trackId?: string
+  url?: string
+}
+
+export type GiftFontStyle = 'serif' | 'sans' | 'editorial'
+export type GiftAnimationStyle = 'classic' | 'romantic' | 'minimal' | 'celebration'
+export type GiftGalleryLayout = 'editorial' | 'grid'
+
+export type GiftCustomization = {
+  primaryColor?: string
+  accentColor?: string
+  backgroundColor?: string
+  fontStyle?: GiftFontStyle
+  animationStyle?: GiftAnimationStyle
+  galleryLayout?: GiftGalleryLayout
+}
+
+export type GiftTimelineItem = {
+  time: string
+  title: string
+  description?: string
+}
+
+export type GiftCoupleStory = {
+  howWeMet?: string
+  howItStarted?: string
+  specialMoments?: string
+  messageToGuests?: string
+}
+
+export type GiftEventInfo = {
+  coupleNames?: string
+  weddingDate?: string
+  weddingTime?: string
+  ceremonyVenue?: string
+  receptionVenue?: string
+  address?: string
+  mapsUrl?: string
+  dressCode?: string
+  program?: GiftTimelineItem[]
 }
 
 export type GiftContent = {
@@ -20,6 +71,27 @@ export type GiftContent = {
   counterMode?: 'since' | 'until'
   photos: GiftPhoto[]
   videos?: GiftVideo[]
+  music?: GiftMusic
+  customization?: GiftCustomization
+  coupleStory?: GiftCoupleStory
+  eventInfo?: GiftEventInfo
+  rsvpEnabled?: boolean
+}
+
+export type WeddingRsvpRecord = {
+  id: string
+  gift_id: string
+  guest_name: string
+  attending: boolean
+  companions: number
+  message: string | null
+  created_at: string
+}
+
+export type WeddingRsvpSummary = {
+  confirmedResponses: number
+  confirmedGuests: number
+  declinedResponses: number
 }
 
 export type GiftStatus = 'draft' | 'pending_payment' | 'published'

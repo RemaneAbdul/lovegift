@@ -12,13 +12,19 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import {
   bimSenderSchema,
   giftContentSchema,
+  giftCoupleStorySchema,
+  giftCustomizationSchema,
+  giftEventInfoSchema,
+  giftMusicSchema,
   giftPhotosArraySchema,
+  giftVideosArraySchema,
   loginSchema,
   mzPhoneSchema,
   packageSlugSchema,
   paymentProviderSchema,
   providerRefSchema,
   signupSchema,
+  weddingRsvpSchema,
 } from './schema'
 
 export type ActionState = { error?: string; ok?: string } | undefined
@@ -128,6 +134,15 @@ export async function signUp(_prev: ActionState, formData: FormData): Promise<Ac
   return { error: 'Não foi possível iniciar a sessão após criar a conta. Tenta iniciar sessão.' }
 }
 
+function safeJsonParse(raw: FormDataEntryValue | null, fallback: unknown) {
+  if (typeof raw !== 'string' || !raw.trim()) return fallback
+  try {
+    return JSON.parse(raw)
+  } catch {
+    return fallback
+  }
+}
+
 export async function createGift(formData: FormData) {
   const { supabase, user } = await requireUser()
   const template = getTemplate(String(formData.get('template') ?? ''))
@@ -148,12 +163,21 @@ export async function createGift(formData: FormData) {
     redirect('/conta?erro=pendente')
   }
 
-  const demo = getDemoContent(template.categorySlug)
-  const { photos: _photos, ...starter } = demo
+  const demo = getDemoContent(packageSlug === 'wedding' ? 'wedding' : template.categorySlug)
+  const { photos: _photos, videos: _videos, ...starter } = demo
 
   const { data, error } = await supabase
     .from('gifts')
-    .insert({ template_slug: template.slug, package_slug: packageSlug, content: { ...starter, photos: [] } })
+    .insert({
+      template_slug: template.slug,
+      package_slug: packageSlug,
+      content: {
+        ...starter,
+        photos: [],
+        videos: [],
+        rsvpEnabled: packageSlug === 'wedding',
+      },
+    })
     .select('id')
     .single()
 
@@ -170,18 +194,17 @@ export async function updateGiftContent(
   const { supabase, user } = await requireUser()
   if (!z.uuid().safeParse(giftId).success) return { error: 'Presente inválido.' }
 
-  const rawPhotos = String(formData.get('photosJson') ?? '[]')
-  let parsedPhotosJson: unknown = []
-  try {
-    parsedPhotosJson = JSON.parse(rawPhotos)
-  } catch {
-    return { error: 'Lista de fotografias inválida.' }
-  }
+  const { data: gift } = await supabase
+    .from('gifts')
+    .select('id, user_id, slug, package_slug, content')
+    .eq('id', giftId)
+    .single()
+  if (!gift || gift.user_id !== user.id) return { error: 'Presente não encontrado.' }
 
-  const photosResult = giftPhotosArraySchema.safeParse(parsedPhotosJson)
-  if (!photosResult.success) {
-    return { error: 'Uma ou mais fotografias são inválidas.' }
-  }
+  const currentContent = (gift.content && typeof gift.content === 'object' ? gift.content : {}) as Record<
+    string,
+    unknown
+  >
 
   const parsed = giftContentSchema.safeParse({
     senderName: formData.get('senderName'),
@@ -191,59 +214,279 @@ export async function updateGiftContent(
     letter: formData.get('letter'),
     signature: formData.get('signature'),
     closingMessage: formData.get('closingMessage'),
-    musicUrl: formData.get('musicUrl') ?? '',
-    videos: (() => { try { return JSON.parse(String(formData.get('videosJson') ?? '[]')) } catch { return [] } })(),
+    musicUrl: formData.get('musicUrl') ?? currentContent.musicUrl ?? '',
     specialDate: formData.get('specialDate') ?? '',
     counterLabel: formData.get('counterLabel') ?? '',
     counterMode: formData.get('counterMode') || undefined,
   })
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Dados inválidos.' }
 
-  const { data: gift } = await supabase
-    .from('gifts')
-    .select('id, user_id, slug, package_slug')
-    .eq('id', giftId)
-    .single()
-  if (!gift || gift.user_id !== user.id) return { error: 'Presente não encontrado.' }
-
   const pkg = packages.find((p) => p.slug === gift.package_slug)
   const maxPhotos = pkg?.limits.maxPhotos ?? 5
-  const videos = Array.isArray(parsed.data.videos) ? parsed.data.videos : []
   const maxVideos = pkg?.limits.maxVideos ?? 0
-  if (videos.length > maxVideos) return { error: `O teu pacote permite no máximo ${maxVideos} vídeos.` }
+
+  const photosResult = giftPhotosArraySchema.safeParse(
+    safeJsonParse(formData.get('photosJson'), currentContent.photos ?? []),
+  )
+  if (!photosResult.success) return { error: 'Uma ou mais fotografias são inválidas.' }
   if (photosResult.data.length > maxPhotos) {
     return { error: `O teu pacote permite no máximo ${maxPhotos} fotografias.` }
   }
+
+  let nextVideos = Array.isArray(currentContent.videos) ? currentContent.videos : []
+  if (formData.has('videosJson')) {
+    const videosResult = giftVideosArraySchema.safeParse(safeJsonParse(formData.get('videosJson'), []))
+    if (!videosResult.success) return { error: 'Um ou mais vídeos são inválidos.' }
+    if (videosResult.data.length > maxVideos) {
+      return { error: `O teu pacote permite no máximo ${maxVideos} vídeos.` }
+    }
+    nextVideos = videosResult.data
+  }
+
+  let nextMusic = currentContent.music
+  if (formData.has('musicJson')) {
+    const musicResult = giftMusicSchema.safeParse(safeJsonParse(formData.get('musicJson'), { mode: 'none' }))
+    if (!musicResult.success) {
+      return { error: musicResult.error.issues[0]?.message ?? 'Configuração de música inválida.' }
+    }
+    nextMusic = musicResult.data
+  }
+
+  let nextCustomization = currentContent.customization
+  if (formData.has('customizationJson')) {
+    const customResult = giftCustomizationSchema.safeParse(safeJsonParse(formData.get('customizationJson'), {}))
+    if (!customResult.success) {
+      return { error: customResult.error.issues[0]?.message ?? 'Personalização visual inválida.' }
+    }
+    nextCustomization = customResult.data
+  }
+
+  let nextCoupleStory = currentContent.coupleStory
+  if (formData.has('coupleStoryJson')) {
+    const storyResult = giftCoupleStorySchema.safeParse(safeJsonParse(formData.get('coupleStoryJson'), {}))
+    if (!storyResult.success) {
+      return { error: storyResult.error.issues[0]?.message ?? 'História do casal inválida.' }
+    }
+    nextCoupleStory = storyResult.data
+  }
+
+  let nextEventInfo = currentContent.eventInfo
+  if (formData.has('eventInfoJson')) {
+    const eventResult = giftEventInfoSchema.safeParse(safeJsonParse(formData.get('eventInfoJson'), {}))
+    if (!eventResult.success) {
+      return { error: eventResult.error.issues[0]?.message ?? 'Informações do evento inválidas.' }
+    }
+    nextEventInfo = eventResult.data
+  }
+
+  const nextRsvpEnabled = formData.has('rsvpEnabled')
+    ? formData.get('rsvpEnabled') === 'true' || formData.get('rsvpEnabled') === 'on'
+    : Boolean(currentContent.rsvpEnabled ?? gift.package_slug === 'wedding')
 
   const { error } = await supabase
     .from('gifts')
     .update({
       content: {
+        ...currentContent,
         ...parsed.data,
         photos: photosResult.data,
+        videos: nextVideos,
+        music: nextMusic,
+        customization: nextCustomization,
+        coupleStory: nextCoupleStory,
+        eventInfo: nextEventInfo,
+        rsvpEnabled: nextRsvpEnabled,
       },
     })
     .eq('id', giftId)
 
   if (error) return { error: 'Não foi possível guardar. Tenta novamente.' }
 
-  if (musicRequest) {
-    const currentContent = (giftForMusic.content && typeof giftForMusic.content === 'object'
-      ? giftForMusic.content
-      : {}) as Record<string, unknown>
-    const { error: musicSaveError } = await supabase
-      .from('gifts')
-      .update({ content: { ...currentContent, musicRequest } })
-      .eq('id', giftId)
-    if (musicSaveError) {
-      console.error('[LOVEGIFT] Não foi possível guardar a música pretendida:', musicSaveError.message)
-    }
-  }
-
   revalidatePath(`/conta/presentes/${giftId}`)
   revalidatePath(`/conta/presentes/${giftId}/preview`)
   revalidatePath(`/p/${gift.slug}`)
   return { ok: 'Alterações guardadas com sucesso.' }
+}
+
+export async function saveGiftVideos(
+  giftId: string,
+  videos: unknown,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { supabase, user } = await requireUser()
+  if (!z.uuid().safeParse(giftId).success) return { ok: false, error: 'Presente inválido.' }
+
+  const videosResult = giftVideosArraySchema.safeParse(videos)
+  if (!videosResult.success) {
+    return { ok: false, error: 'Um ou mais vídeos são inválidos.' }
+  }
+
+  const { data: gift } = await supabase
+    .from('gifts')
+    .select('id, user_id, slug, package_slug, content')
+    .eq('id', giftId)
+    .single()
+  if (!gift || gift.user_id !== user.id) return { ok: false, error: 'Presente não encontrado.' }
+
+  const pkg = packages.find((p) => p.slug === gift.package_slug)
+  const maxVideos = pkg?.limits.maxVideos ?? 0
+  if (videosResult.data.length > maxVideos) {
+    return { ok: false, error: `O teu pacote permite no máximo ${maxVideos} vídeos.` }
+  }
+
+  const currentContent = (gift.content && typeof gift.content === 'object' ? gift.content : {}) as Record<
+    string,
+    unknown
+  >
+
+  const { error } = await supabase
+    .from('gifts')
+    .update({ content: { ...currentContent, videos: videosResult.data } })
+    .eq('id', giftId)
+
+  if (error) return { ok: false, error: 'Não foi possível guardar os vídeos.' }
+
+  revalidatePath(`/conta/presentes/${giftId}`)
+  revalidatePath(`/conta/presentes/${giftId}/preview`)
+  revalidatePath(`/p/${gift.slug}`)
+  return { ok: true }
+}
+
+export async function saveGiftMusic(
+  giftId: string,
+  music: unknown,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { supabase, user } = await requireUser()
+  if (!z.uuid().safeParse(giftId).success) return { ok: false, error: 'Presente inválido.' }
+
+  const musicResult = giftMusicSchema.safeParse(music)
+  if (!musicResult.success) {
+    return { ok: false, error: musicResult.error.issues[0]?.message ?? 'Música inválida.' }
+  }
+
+  const { data: gift } = await supabase
+    .from('gifts')
+    .select('id, user_id, slug, content')
+    .eq('id', giftId)
+    .single()
+  if (!gift || gift.user_id !== user.id) return { ok: false, error: 'Presente não encontrado.' }
+
+  const currentContent = (gift.content && typeof gift.content === 'object' ? gift.content : {}) as Record<
+    string,
+    unknown
+  >
+
+  const { error } = await supabase
+    .from('gifts')
+    .update({ content: { ...currentContent, music: musicResult.data } })
+    .eq('id', giftId)
+
+  if (error) return { ok: false, error: 'Não foi possível guardar a música.' }
+
+  revalidatePath(`/conta/presentes/${giftId}`)
+  revalidatePath(`/conta/presentes/${giftId}/preview`)
+  revalidatePath(`/p/${gift.slug}`)
+  return { ok: true }
+}
+
+export async function changeGiftTemplate(
+  giftId: string,
+  templateSlug: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { supabase, user } = await requireUser()
+  if (!z.uuid().safeParse(giftId).success) return { ok: false, error: 'Presente inválido.' }
+
+  const template = getTemplate(templateSlug)
+  if (!template) return { ok: false, error: 'Modelo inválido.' }
+
+  const { data: gift } = await supabase
+    .from('gifts')
+    .select('id, user_id, slug')
+    .eq('id', giftId)
+    .single()
+  if (!gift || gift.user_id !== user.id) return { ok: false, error: 'Presente não encontrado.' }
+
+  const { error } = await supabase
+    .from('gifts')
+    .update({ template_slug: template.slug })
+    .eq('id', giftId)
+
+  if (error) return { ok: false, error: 'Não foi possível alterar o modelo.' }
+
+  revalidatePath(`/conta/presentes/${giftId}`)
+  revalidatePath(`/conta/presentes/${giftId}/preview`)
+  revalidatePath(`/p/${gift.slug}`)
+  return { ok: true }
+}
+
+export async function submitWeddingRsvp(
+  giftSlug: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  if (!/^[a-z0-9-]{4,40}$/i.test(giftSlug)) return { error: 'Convite inválido.' }
+
+  const parsed = weddingRsvpSchema.safeParse({
+    guestName: formData.get('guestName'),
+    attending: formData.get('attending') === 'yes',
+    companions: formData.get('attending') === 'yes' ? formData.get('companions') ?? 0 : 0,
+    message: formData.get('message') ?? '',
+  })
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Dados inválidos.' }
+
+  const supabase = await createClient()
+  const { data: gift } = await supabase
+    .from('gifts')
+    .select('id, slug, status, package_slug')
+    .eq('slug', giftSlug)
+    .eq('status', 'published')
+    .eq('package_slug', 'wedding')
+    .maybeSingle()
+
+  if (!gift) return { error: 'Este convite não está disponível para confirmação de presença.' }
+
+  const { error } = await supabase.from('wedding_rsvps').insert({
+    gift_id: gift.id,
+    guest_name: parsed.data.guestName,
+    attending: parsed.data.attending,
+    companions: parsed.data.attending ? parsed.data.companions : 0,
+    message: parsed.data.message || null,
+  })
+
+  if (error) {
+    return { error: 'Não foi possível registar a tua confirmação. Tenta novamente mais tarde.' }
+  }
+
+  revalidatePath(`/p/${giftSlug}`)
+  const totalPeople = parsed.data.attending ? 1 + parsed.data.companions : 0
+  return {
+    ok: parsed.data.attending
+      ? `Presença confirmada para ${parsed.data.guestName} (${totalPeople} ${totalPeople === 1 ? 'pessoa' : 'pessoas'}). Até ao grande dia!`
+      : `Obrigado por avisares, ${parsed.data.guestName}. Registámos a tua resposta.`,
+  }
+}
+
+export async function deleteWeddingRsvp(giftId: string, rsvpId: string): Promise<{ ok: boolean }> {
+  const { supabase, user } = await requireUser()
+  if (!z.uuid().safeParse(giftId).success || !z.uuid().safeParse(rsvpId).success) {
+    return { ok: false }
+  }
+
+  const { data: gift } = await supabase
+    .from('gifts')
+    .select('id, user_id')
+    .eq('id', giftId)
+    .single()
+  if (!gift || gift.user_id !== user.id) return { ok: false }
+
+  const { error } = await supabase
+    .from('wedding_rsvps')
+    .delete()
+    .eq('id', rsvpId)
+    .eq('gift_id', giftId)
+
+  if (error) return { ok: false }
+  revalidatePath(`/conta/presentes/${giftId}`)
+  return { ok: true }
 }
 
 export async function saveGiftPhotos(
@@ -394,6 +637,16 @@ export async function startCheckout(
       return { error: 'Esta referência já foi usada noutro presente. Cada pagamento dá direito a 1 presente.' }
     }
     return { error: 'Não foi possível registar a transferência. Tenta novamente.' }
+  }
+
+  if (musicRequest) {
+    const currentContent = (giftForMusic.content && typeof giftForMusic.content === 'object'
+      ? giftForMusic.content
+      : {}) as Record<string, unknown>
+    await supabase
+      .from('gifts')
+      .update({ content: { ...currentContent, musicRequest } })
+      .eq('id', giftId)
   }
 
   revalidatePath(`/conta/presentes/${giftId}`)

@@ -1,20 +1,100 @@
 import { z } from 'zod'
+import { isSafeGoogleMapsUrl } from '@/lib/maps'
+import { isAuthorizedMusicUrl } from '@/lib/music'
 
 const text = (max: number) => z.string().trim().max(max)
 
-const safeImageSrc = z
+const safeMediaSrc = z
   .string()
   .trim()
   .min(1)
-  .max(500)
+  .max(1000)
   .refine(
     (v) => v.startsWith('/') || v.startsWith('https://'),
-    'URL de imagem inválido',
+    'URL inválido',
   )
 
+const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Cor inválida')
+
 export const giftPhotoSchema = z.object({
-  src: safeImageSrc,
+  src: safeMediaSrc,
   caption: text(140).optional(),
+})
+
+export const giftVideoSchema = z.object({
+  src: safeMediaSrc,
+  caption: text(140).optional(),
+})
+
+export const giftMusicSchema = z
+  .object({
+    mode: z.enum(['none', 'library', 'link', 'device']),
+    title: text(100).optional(),
+    artist: text(80).optional(),
+    trackId: text(60).optional(),
+    url: z.string().trim().max(1000).optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (val.mode === 'library' && !val.trackId) {
+      ctx.addIssue({ code: 'custom', message: 'Escolhe uma música da biblioteca LOVEGIFT.' })
+    }
+    if (val.mode === 'link' && !isAuthorizedMusicUrl(val.url)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Usa um link autorizado do Spotify ou YouTube.',
+      })
+    }
+    if (val.mode === 'device' && (!val.url || !val.url.startsWith('https://'))) {
+      ctx.addIssue({ code: 'custom', message: 'Envia um ficheiro de áudio válido do dispositivo.' })
+    }
+  })
+
+export const giftCustomizationSchema = z.object({
+  primaryColor: hexColor.optional().or(z.literal('').transform(() => undefined)),
+  accentColor: hexColor.optional().or(z.literal('').transform(() => undefined)),
+  backgroundColor: hexColor.optional().or(z.literal('').transform(() => undefined)),
+  fontStyle: z.enum(['serif', 'sans', 'editorial']).optional(),
+  animationStyle: z.enum(['classic', 'romantic', 'minimal', 'celebration']).optional(),
+  galleryLayout: z.enum(['editorial', 'grid']).optional(),
+})
+
+export const giftTimelineItemSchema = z.object({
+  time: text(20).min(1, 'Indica a hora'),
+  title: text(80).min(1, 'Indica a atividade'),
+  description: text(160).optional(),
+})
+
+export const giftCoupleStorySchema = z.object({
+  howWeMet: text(1200).optional(),
+  howItStarted: text(1200).optional(),
+  specialMoments: text(1200).optional(),
+  messageToGuests: text(1200).optional(),
+})
+
+export const giftEventInfoSchema = z.object({
+  coupleNames: text(100).optional(),
+  weddingDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
+  weddingTime: z
+    .string()
+    .regex(/^\d{2}:\d{2}$/)
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
+  ceremonyVenue: text(160).optional(),
+  receptionVenue: text(160).optional(),
+  address: text(240).optional(),
+  mapsUrl: z
+    .string()
+    .trim()
+    .max(500)
+    .optional()
+    .refine((v) => !v || isSafeGoogleMapsUrl(v), 'Usa um link válido do Google Maps.')
+    .transform((v) => (v && v.length > 0 ? v : undefined)),
+  dressCode: text(160).optional(),
+  program: z.array(giftTimelineItemSchema).max(20).optional(),
 })
 
 export const giftContentSchema = z.object({
@@ -25,8 +105,14 @@ export const giftContentSchema = z.object({
   letter: text(4000),
   signature: text(80),
   closingMessage: text(300),
-  videos: z.array(z.object({ src: z.string().url().max(1000), caption: text(140).optional() })).max(3).optional(),
-  musicUrl: z.string().trim().max(1000).url('Link de música inválido').refine((value) => value.startsWith('https://'), 'O link de música deve usar HTTPS.').optional().or(z.literal('')),
+  musicUrl: z
+    .string()
+    .trim()
+    .max(1000)
+    .url('Link de música inválido')
+    .refine((value) => value.startsWith('https://'), 'O link de música deve usar HTTPS.')
+    .optional()
+    .or(z.literal('')),
   specialDate: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -39,6 +125,14 @@ export const giftContentSchema = z.object({
 export type GiftContentInput = z.infer<typeof giftContentSchema>
 
 export const giftPhotosArraySchema = z.array(giftPhotoSchema).max(30)
+export const giftVideosArraySchema = z.array(giftVideoSchema).max(3)
+
+export const weddingRsvpSchema = z.object({
+  guestName: text(100).min(2, 'Indica o teu nome completo'),
+  attending: z.boolean(),
+  companions: z.coerce.number().int().min(0, 'Mínimo 0').max(10, 'Máximo 10 acompanhantes'),
+  message: text(400).optional(),
+})
 
 export const mzPhoneSchema = z
   .string()

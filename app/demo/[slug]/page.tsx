@@ -26,7 +26,7 @@ export default async function DemoPage({ params }: { params: Promise<{ slug: str
 
   return (
     <>
-      <div className="fixed inset-x-0 top-0 z-50 flex items-center justify-between gap-3 bg-primary/95 px-4 py-2 text-xs text-primary-foreground backdrop-blur">
+      <div className="no-print fixed inset-x-0 top-0 z-50 flex items-center justify-between gap-3 bg-primary/95 px-4 py-2 text-xs text-primary-foreground backdrop-blur">
         <Link href={`/modelos/${template.slug}`} className="inline-flex items-center gap-1.5 font-semibold underline-offset-4 hover:underline">
           <ArrowLeft className="size-3.5" aria-hidden="true" />
           Voltar
@@ -39,7 +39,13 @@ export default async function DemoPage({ params }: { params: Promise<{ slug: str
         </Link>
       </div>
       <main>
-        <GiftExperience content={getDemoContent(template.categorySlug)} theme={template.theme} effects={template.effects} />
+        <GiftExperience
+          content={getDemoContent(template.categorySlug)}
+          theme={template.theme}
+          effects={template.effects}
+          isWedding={template.tier === 'wedding' || template.categorySlug === 'wedding'}
+          isDemo
+        />
       </main>
     </>
   )

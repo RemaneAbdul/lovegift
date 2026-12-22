@@ -42,7 +42,14 @@ export default async function GiftPreviewPage({ params }: { params: Promise<{ id
           Pré-visualização privada — apenas tu consegues ver enquanto não estiver publicado
         </span>
       </div>
-      <GiftExperience content={gift.content} theme={template.theme} effects={template.effects} />
+      <GiftExperience
+        content={gift.content}
+        theme={template.theme}
+        effects={template.effects}
+        giftSlug={gift.slug}
+        isWedding={gift.package_slug === 'wedding'}
+        isDemo
+      />
     </div>
   )
 }
