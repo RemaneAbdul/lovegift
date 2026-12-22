@@ -11,6 +11,7 @@ import {
   Eye,
   ImagePlus,
   Loader2,
+  Music,
   Save,
   Trash2,
 } from 'lucide-react'
@@ -43,6 +44,8 @@ export function GiftEditor({
   const [state, action, pending] = useActionState<ActionState, FormData>(boundAction, undefined)
   const [photos, setPhotos] = useState<GiftPhoto[]>(Array.isArray(initialContent?.photos) ? initialContent.photos : [])
   const [uploading, setUploading] = useState(false)
+  const [musicUrl, setMusicUrl] = useState(initialContent.musicUrl ?? '')
+  const [uploadingMusic, setUploadingMusic] = useState(false)
   const [photoMessage, setPhotoMessage] = useState<{ type: 'error' | 'ok'; text: string } | null>(null)
   const [popup, setPopup] = useState<FeedbackPopupData | null>(null)
 
@@ -181,6 +184,29 @@ export function GiftEditor({
     const nextPhotos = photos.filter((_, i) => i !== index)
     setPhotos(nextPhotos)
     await persistPhotos(nextPhotos, 'Fotografia removida.')
+  }
+
+  async function handleMusicChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget
+    const file = input.files?.[0]
+    input.value = ''
+    if (!file) return
+    const allowed = ['audio/mpeg', 'audio/mp4', 'audio/aac', 'audio/ogg', 'audio/wav', 'audio/x-wav', 'audio/webm']
+    if (!allowed.includes(file.type)) { setPhotoMessage({ type: 'error', text: 'Formato não suportado. Usa MP3, M4A, AAC, OGG, WAV ou WebM.' }); return }
+    if (file.size > 10 * 1024 * 1024) { setPhotoMessage({ type: 'error', text: 'A música deve ter no máximo 10 MB.' }); return }
+    setUploadingMusic(true)
+    try {
+      const supabase = createClient()
+      const rawExt = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') ?? 'mp3'
+      const ext = rawExt && rawExt.length <= 5 ? rawExt : 'mp3'
+      const objectPath = `${userId}/${giftId}/background-${Date.now()}.${ext}`
+      const { error } = await supabase.storage.from('gift-audio').upload(objectPath, file, { cacheControl: '31536000', upsert: true, contentType: file.type })
+      if (error) throw error
+      const { data } = supabase.storage.from('gift-audio').getPublicUrl(objectPath)
+      setMusicUrl(data.publicUrl)
+      setPhotoMessage({ type: 'ok', text: 'Música carregada. Clica em Guardar alterações para a incluir no presente.' })
+    } catch { setPhotoMessage({ type: 'error', text: 'Não foi possível carregar a música. Tenta novamente.' }) }
+    finally { setUploadingMusic(false) }
   }
 
   const uploadInputId = `gift-photos-${giftId}`
@@ -326,8 +352,21 @@ export function GiftEditor({
         )}
       </section>
 
+      <section className="flex flex-col gap-3 rounded-2xl border border-border bg-background/60 p-4">
+        <div className="flex items-center gap-2">
+          <Music className="size-5 text-primary" aria-hidden="true" />
+          <div><h3 className="text-sm font-semibold text-primary">Música de fundo</h3><p className="text-xs text-muted-foreground">Adiciona uma música para acompanhar o presente (MP3, M4A, AAC, OGG, WAV ou WebM; até 10 MB).</p></div>
+        </div>
+        <label className="inline-flex h-10 w-fit cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-medium hover:bg-muted">
+          {uploadingMusic ? <Loader2 className="size-4 animate-spin" /> : <Music className="size-4" />}{uploadingMusic ? "A carregar música..." : musicUrl ? "Substituir música" : "Adicionar música"}
+          <input type="file" accept="audio/mpeg,audio/mp4,audio/aac,audio/ogg,audio/wav,audio/webm" disabled={uploadingMusic} onChange={handleMusicChange} className="sr-only" />
+        </label>
+        {musicUrl ? <div className="flex flex-col gap-2"><audio controls preload="none" src={musicUrl} className="w-full" /><button type="button" onClick={() => setMusicUrl("")} className="self-start text-xs font-medium text-destructive hover:underline">Remover música</button></div> : <p className="text-xs text-muted-foreground">Ainda não foi adicionada música. A opção é facultativa.</p>}
+      </section>
+
       <form action={action} className="flex flex-col gap-5">
         <input type="hidden" name="photosJson" value={JSON.stringify(photos)} />
+        <input type="hidden" name="musicUrl" value={musicUrl} />
 
         {state?.error && (
           <div role="alert" className="flex items-start gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
@@ -460,7 +499,7 @@ export function GiftEditor({
           </div>
         </div>
 
-        <Button type="submit" disabled={pending || uploading} className="h-12 rounded-full text-sm font-semibold">
+        <Button type="submit" disabled={pending || uploading || uploadingMusic} className="h-12 rounded-full text-sm font-semibold">
           {pending ? (
             <Loader2 className="size-4 animate-spin" aria-hidden="true" />
           ) : (
