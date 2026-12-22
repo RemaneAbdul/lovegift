@@ -82,6 +82,7 @@ export default async function GiftEditorPage({ params }: { params: Promise<{ id:
             userId={user.id}
             initialContent={gift.content}
             maxPhotos={pkg.limits.maxPhotos}
+            maxVideos={pkg.limits.maxVideos}
             hasCountdown={pkg.limits.countdown}
           />
         </div>
