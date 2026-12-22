@@ -7,18 +7,49 @@ import { motion, useScroll, useSpring } from 'motion/react'
 import { Menu, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { mainNav } from '@/config/site'
+import { createClient } from '@/lib/supabase/client'
 import { cn } from '@/lib/utils'
 import { Logo } from './logo'
 
-export function SiteHeader() {
+export function SiteHeader({
+  initialAuthenticated,
+  showAdmin = false,
+}: {
+  initialAuthenticated?: boolean
+  showAdmin?: boolean
+}) {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
+  const [isAuthenticated, setIsAuthenticated] = useState(Boolean(initialAuthenticated))
   const { scrollYProgress } = useScroll()
   const progress = useSpring(scrollYProgress, { stiffness: 120, damping: 30, restDelta: 0.001 })
 
   useEffect(() => {
     setOpen(false)
   }, [pathname])
+
+  useEffect(() => {
+    if (typeof initialAuthenticated === 'boolean') {
+      setIsAuthenticated(initialAuthenticated)
+      return
+    }
+    if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) return
+
+    const supabase = createClient()
+    let active = true
+    supabase.auth.getUser().then(({ data }) => {
+      if (active) setIsAuthenticated(Boolean(data.user))
+    })
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (active) setIsAuthenticated(Boolean(session?.user))
+    })
+    return () => {
+      active = false
+      subscription.unsubscribe()
+    }
+  }, [initialAuthenticated])
 
   useEffect(() => {
     if (!open) return
@@ -55,12 +86,27 @@ export function SiteHeader() {
         </nav>
 
         <div className="hidden items-center gap-2 lg:flex">
-          <Button variant="ghost" size="sm" render={<Link href="/login" />} nativeButton={false}>
-            Entrar
-          </Button>
-          <Button size="sm" className="rounded-full px-4" render={<Link href="/registo" />} nativeButton={false}>
-            Criar presente
-          </Button>
+          {isAuthenticated ? (
+            <>
+              {showAdmin && (
+                <Button variant="ghost" size="sm" render={<Link href="/admin" />} nativeButton={false}>
+                  Admin
+                </Button>
+              )}
+              <Button size="sm" className="rounded-full px-4" render={<Link href="/conta" />} nativeButton={false}>
+                Minha conta
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button variant="ghost" size="sm" render={<Link href="/login" />} nativeButton={false}>
+                Entrar
+              </Button>
+              <Button size="sm" className="rounded-full px-4" render={<Link href="/registo" />} nativeButton={false}>
+                Criar presente
+              </Button>
+            </>
+          )}
         </div>
 
         <button
@@ -88,12 +134,31 @@ export function SiteHeader() {
               </Link>
             ))}
             <div className="mt-3 grid grid-cols-2 gap-2">
-              <Button variant="outline" className="h-11 rounded-full" render={<Link href="/login" />} nativeButton={false}>
-                Entrar
-              </Button>
-              <Button className="h-11 rounded-full" render={<Link href="/registo" />} nativeButton={false}>
-                Criar presente
-              </Button>
+              {isAuthenticated ? (
+                <>
+                  {showAdmin && (
+                    <Button variant="outline" className="h-11 rounded-full" render={<Link href="/admin" />} nativeButton={false}>
+                      Admin
+                    </Button>
+                  )}
+                  <Button
+                    className={cn('h-11 rounded-full', !showAdmin && 'col-span-2')}
+                    render={<Link href="/conta" />}
+                    nativeButton={false}
+                  >
+                    Minha conta
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button variant="outline" className="h-11 rounded-full" render={<Link href="/login" />} nativeButton={false}>
+                    Entrar
+                  </Button>
+                  <Button className="h-11 rounded-full" render={<Link href="/registo" />} nativeButton={false}>
+                    Criar presente
+                  </Button>
+                </>
+              )}
             </div>
           </nav>
         </div>

@@ -6,9 +6,20 @@ import { z } from 'zod'
 import { packages } from '@/config/packages'
 import { getTemplate } from '@/config/templates'
 import { getDemoContent } from '@/config/demo-gifts'
+import { siteConfig } from '@/config/site'
+import { getSafeNextPath, isAdminUser } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { giftContentSchema, mzPhoneSchema } from './schema'
+import {
+  giftContentSchema,
+  giftPhotosArraySchema,
+  loginSchema,
+  mzPhoneSchema,
+  packageSlugSchema,
+  paymentProviderSchema,
+  providerRefSchema,
+  signupSchema,
+} from './schema'
 
 export type ActionState = { error?: string; ok?: string } | undefined
 
@@ -21,7 +32,79 @@ async function requireUser() {
   return { supabase, user }
 }
 
-const packageSlugSchema = z.enum(['basico', 'especial', 'premium', 'wedding'])
+function buildContaRedirect(modelo?: string, pacote?: string) {
+  const params = new URLSearchParams()
+  if (modelo && getTemplate(modelo)) params.set('modelo', modelo)
+  if (pacote && packageSlugSchema.safeParse(pacote).success) params.set('pacote', pacote)
+  const qs = params.toString()
+  return qs ? `/conta?${qs}` : '/conta'
+}
+
+export async function signIn(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const parsed = loginSchema.safeParse({
+    email: formData.get('email'),
+    password: formData.get('password'),
+  })
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Dados inválidos.' }
+
+  const next = getSafeNextPath(
+    String(formData.get('next') ?? ''),
+    buildContaRedirect(String(formData.get('modelo') ?? ''), String(formData.get('pacote') ?? '')),
+  )
+
+  const supabase = await createClient()
+  const { error } = await supabase.auth.signInWithPassword({
+    email: parsed.data.email,
+    password: parsed.data.password,
+  })
+
+  if (error) {
+    return { error: 'Email ou palavra-passe incorretos.' }
+  }
+
+  revalidatePath('/', 'layout')
+  redirect(next)
+}
+
+export async function signUp(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const parsed = signupSchema.safeParse({
+    name: formData.get('name'),
+    email: formData.get('email'),
+    password: formData.get('password'),
+  })
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Dados inválidos.' }
+
+  const modelo = String(formData.get('modelo') ?? '')
+  const pacote = String(formData.get('pacote') ?? '')
+  const target = buildContaRedirect(modelo, pacote)
+  const baseUrl = siteConfig.url.replace(/\/$/, '')
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.auth.signUp({
+    email: parsed.data.email,
+    password: parsed.data.password,
+    options: {
+      data: { name: parsed.data.name },
+      emailRedirectTo: `${baseUrl}/auth/callback?next=${encodeURIComponent(target)}`,
+    },
+  })
+
+  if (error) {
+    if (error.message.toLowerCase().includes('already registered')) {
+      return { error: 'Este email já tem uma conta. Tenta iniciar sessão.' }
+    }
+    return { error: 'Não foi possível criar a conta. Verifica os dados e tenta novamente.' }
+  }
+
+  if (data.session) {
+    revalidatePath('/', 'layout')
+    redirect(target)
+  }
+
+  return {
+    ok: 'Conta criada! Verifica a tua caixa de entrada para confirmar o email e entrar.',
+  }
+}
 
 export async function createGift(formData: FormData) {
   const { supabase } = await requireUser()
@@ -39,24 +122,74 @@ export async function createGift(formData: FormData) {
     .single()
 
   if (error || !data) redirect('/conta?erro=criar')
+  revalidatePath('/conta')
   redirect(`/conta/presentes/${data.id}`)
 }
 
-export async function updateGiftContent(giftId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
-  const { supabase } = await requireUser()
+export async function updateGiftContent(
+  giftId: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const { supabase, user } = await requireUser()
   if (!z.uuid().safeParse(giftId).success) return { error: 'Presente inválido.' }
 
-  const parsed = giftContentSchema.safeParse(Object.fromEntries(formData))
+  const rawPhotos = String(formData.get('photosJson') ?? '[]')
+  let parsedPhotosJson: unknown = []
+  try {
+    parsedPhotosJson = JSON.parse(rawPhotos)
+  } catch {
+    return { error: 'Lista de fotografias inválida.' }
+  }
+
+  const photosResult = giftPhotosArraySchema.safeParse(parsedPhotosJson)
+  if (!photosResult.success) {
+    return { error: 'Uma ou mais fotografias são inválidas.' }
+  }
+
+  const parsed = giftContentSchema.safeParse({
+    senderName: formData.get('senderName'),
+    recipientName: formData.get('recipientName'),
+    title: formData.get('title'),
+    openingMessage: formData.get('openingMessage'),
+    letter: formData.get('letter'),
+    signature: formData.get('signature'),
+    closingMessage: formData.get('closingMessage'),
+    specialDate: formData.get('specialDate') ?? '',
+    counterLabel: formData.get('counterLabel') ?? '',
+    counterMode: formData.get('counterMode') || undefined,
+  })
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Dados inválidos.' }
+
+  const { data: gift } = await supabase
+    .from('gifts')
+    .select('id, user_id, slug, package_slug')
+    .eq('id', giftId)
+    .single()
+  if (!gift || gift.user_id !== user.id) return { error: 'Presente não encontrado.' }
+
+  const pkg = packages.find((p) => p.slug === gift.package_slug)
+  const maxPhotos = pkg?.limits.maxPhotos ?? 5
+  if (photosResult.data.length > maxPhotos) {
+    return { error: `O teu pacote permite no máximo ${maxPhotos} fotografias.` }
+  }
 
   const { error } = await supabase
     .from('gifts')
-    .update({ content: { ...parsed.data, photos: [] } })
+    .update({
+      content: {
+        ...parsed.data,
+        photos: photosResult.data,
+      },
+    })
     .eq('id', giftId)
 
   if (error) return { error: 'Não foi possível guardar. Tenta novamente.' }
+
   revalidatePath(`/conta/presentes/${giftId}`)
-  return { ok: 'Alterações guardadas.' }
+  revalidatePath(`/conta/presentes/${giftId}/preview`)
+  revalidatePath(`/p/${gift.slug}`)
+  return { ok: 'Alterações guardadas com sucesso.' }
 }
 
 export async function deleteGift(giftId: string) {
@@ -68,67 +201,119 @@ export async function deleteGift(giftId: string) {
 }
 
 /**
- * Creates (or reuses) the pending payment for a gift. The amount is always
- * derived from server-side package config, never from the client. The gift
- * is only published by `confirm_payment`, which the M-Pesa / e-Mola callback
- * will call after verifying the provider's result.
+ * Creates (or updates) the pending payment for a gift via the hardened
+ * `request_checkout` RPC. The amount is always computed server-side inside
+ * Postgres from the gift's package_slug.
  */
-export async function startCheckout(giftId: string, _prev: ActionState, formData: FormData): Promise<ActionState> {
-  const { supabase, user } = await requireUser()
+export async function startCheckout(
+  giftId: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const { supabase } = await requireUser()
   if (!z.uuid().safeParse(giftId).success) return { error: 'Presente inválido.' }
 
-  const provider = z.enum(['mpesa', 'emola']).safeParse(formData.get('provider'))
+  const provider = paymentProviderSchema.safeParse(formData.get('provider'))
   const phone = mzPhoneSchema.safeParse(String(formData.get('phone') ?? ''))
+  const ref = providerRefSchema.safeParse(String(formData.get('providerRef') ?? ''))
+
   if (!provider.success) return { error: 'Escolhe M-Pesa ou e-Mola.' }
   if (!phone.success) return { error: 'Número moçambicano inválido (ex.: 84 123 4567).' }
+  if (!ref.success) return { error: ref.error.issues[0]?.message ?? 'Referência inválida.' }
 
-  const { data: gift } = await supabase
-    .from('gifts')
-    .select('id, user_id, package_slug, status')
-    .eq('id', giftId)
-    .single()
-  if (!gift || gift.user_id !== user.id) return { error: 'Presente não encontrado.' }
-  if (gift.status === 'published') return { error: 'Este presente já está pago.' }
+  const { data, error } = await supabase.rpc('request_checkout', {
+    p_gift_id: giftId,
+    p_provider: provider.data,
+    p_phone: phone.data,
+    p_provider_ref: ref.data ?? null,
+  })
 
-  const pkg = packages.find((p) => p.slug === gift.package_slug)
-  if (!pkg) return { error: 'Pacote inválido.' }
-
-  const admin = createAdminClient()
-  const { data: existing } = await admin
-    .from('payments')
-    .select('id')
-    .eq('gift_id', gift.id)
-    .eq('status', 'pending')
-    .maybeSingle()
-
-  if (existing) {
-    await admin
-      .from('payments')
-      .update({ provider: provider.data, phone: phone.data })
-      .eq('id', existing.id)
-      .eq('status', 'pending')
-  } else {
-    const { error } = await admin.from('payments').insert({
-      gift_id: gift.id,
-      user_id: user.id,
-      provider: provider.data,
-      phone: phone.data,
-      package_slug: pkg.slug,
-      amount_mzn: pkg.price,
-    })
-    if (error) return { error: 'Não foi possível iniciar o pagamento.' }
+  if (error || !data || data.ok !== true) {
+    const code = data?.error
+    if (code === 'already_published') return { error: 'Este presente já está pago e publicado.' }
+    if (code === 'gift_not_found') return { error: 'Presente não encontrado.' }
+    if (code === 'invalid_phone') return { error: 'Número moçambicano inválido (ex.: 84 123 4567).' }
+    return { error: 'Não foi possível registar o pagamento. Tenta novamente.' }
   }
-
-  await admin.from('gifts').update({ status: 'pending_payment' }).eq('id', gift.id).eq('status', 'draft')
 
   revalidatePath(`/conta/presentes/${giftId}`)
+  revalidatePath('/conta')
+  revalidatePath('/admin')
+
+  const label = provider.data === 'mpesa' ? 'M-Pesa' : 'e-Mola'
   return {
-    ok: 'Pedido de pagamento registado. A cobrança automática por M-Pesa/e-Mola será activada assim que o fornecedor estiver ligado.',
+    ok: ref.data
+      ? `Pedido ${label} registado com a referência ${ref.data}. Assim que for confirmado, o teu presente será publicado automaticamente.`
+      : `Pedido ${label} registado (${data.amount_mzn} MT). Faz a transferência e adiciona a referência da transação para confirmação rápida.`,
   }
+}
+
+export async function adminConfirmPayment(
+  paymentId: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const { supabase, user } = await requireUser()
+  if (!isAdminUser(user)) return { error: 'Acesso reservado ao administrador.' }
+  if (!z.uuid().safeParse(paymentId).success) return { error: 'Pagamento inválido.' }
+
+  const ref = providerRefSchema.safeParse(String(formData.get('providerRef') ?? ''))
+  if (!ref.success) return { error: 'Referência inválida.' }
+
+  const hasServiceRole = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY)
+  const result = hasServiceRole
+    ? await createAdminClient().rpc('confirm_payment', {
+        p_payment_id: paymentId,
+        p_provider_ref: ref.data ?? null,
+      })
+    : await supabase.rpc('admin_confirm_payment', {
+        p_payment_id: paymentId,
+        p_provider_ref: ref.data ?? null,
+      })
+
+  if (result.error || !result.data || result.data.ok !== true) {
+    return { error: 'Não foi possível confirmar (verifica se o utilizador tem papel admin ou SUPABASE_SERVICE_ROLE_KEY).' }
+  }
+
+  revalidatePath('/admin')
+  revalidatePath('/conta')
+  return { ok: 'Pagamento confirmado e presente publicado!' }
+}
+
+export async function adminRejectPayment(
+  paymentId: string,
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const { supabase, user } = await requireUser()
+  if (!isAdminUser(user)) return { error: 'Acesso reservado ao administrador.' }
+  if (!z.uuid().safeParse(paymentId).success) return { error: 'Pagamento inválido.' }
+
+  const notes = String(formData.get('notes') ?? '').trim().slice(0, 200) || 'Referência não encontrada.'
+
+  const hasServiceRole = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY)
+  const result = hasServiceRole
+    ? await createAdminClient().rpc('reject_payment', {
+        p_payment_id: paymentId,
+        p_notes: notes,
+      })
+    : await supabase.rpc('admin_reject_payment', {
+        p_payment_id: paymentId,
+        p_notes: notes,
+      })
+
+  if (result.error || !result.data || result.data.ok !== true) {
+    return { error: 'Não foi possível recusar o pagamento.' }
+  }
+
+  revalidatePath('/admin')
+  revalidatePath('/conta')
+  return { ok: 'Pagamento recusado e presente devolvido a rascunho.' }
 }
 
 export async function signOut() {
   const supabase = await createClient()
   await supabase.auth.signOut()
+  revalidatePath('/', 'layout')
   redirect('/')
 }
