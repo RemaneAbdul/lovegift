@@ -158,7 +158,7 @@ export default async function ContaPage({
                         <Eye className="size-3.5" aria-hidden="true" />
                         Pré-ver
                       </Button>
-                      {gift.status === 'published' ? (
+                      {gift.status === 'published' && (
                         <Button
                           variant="secondary"
                           size="sm"
@@ -169,9 +169,8 @@ export default async function ContaPage({
                           <ExternalLink className="size-3.5" aria-hidden="true" />
                           Abrir
                         </Button>
-                      ) : (
-                        <DeleteGiftButton giftId={gift.id} giftTitle={giftTitle} compact />
                       )}
+                      <DeleteGiftButton giftId={gift.id} giftTitle={giftTitle} compact />
                     </div>
                   </div>
                 </li>
