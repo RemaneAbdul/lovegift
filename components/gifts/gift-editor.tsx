@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useActionState, useState } from 'react'
+import { useActionState, useEffect, useState } from 'react'
 import {
   AlertCircle,
   ArrowDown,
@@ -14,6 +14,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { FeedbackPopup, type FeedbackPopupData } from '@/components/ui/feedback-popup'
 import { saveGiftPhotos, updateGiftContent, type ActionState } from '@/lib/gifts/actions'
 import { createClient } from '@/lib/supabase/client'
 import type { GiftContent, GiftPhoto } from '@/types/gift'
@@ -42,20 +43,51 @@ export function GiftEditor({
   const [photos, setPhotos] = useState<GiftPhoto[]>(Array.isArray(initialContent?.photos) ? initialContent.photos : [])
   const [uploading, setUploading] = useState(false)
   const [photoMessage, setPhotoMessage] = useState<{ type: 'error' | 'ok'; text: string } | null>(null)
+  const [popup, setPopup] = useState<FeedbackPopupData | null>(null)
+
+  const previewHref = `/conta/presentes/${giftId}/preview`
+
+  useEffect(() => {
+    if (state?.ok) {
+      setPopup({
+        id: Date.now(),
+        type: 'success',
+        title: 'Alterações guardadas!',
+        message: state.ok,
+        previewHref,
+        previewLabel: 'Pré-visualizar',
+      })
+    } else if (state?.error) {
+      setPopup({
+        id: Date.now(),
+        type: 'error',
+        title: 'Erro ao guardar',
+        message: state.error,
+      })
+    }
+  }, [state, previewHref])
 
   async function persistPhotos(nextPhotos: GiftPhoto[], okText: string) {
     try {
       const res = await saveGiftPhotos(giftId, nextPhotos)
       if (!res.ok) {
         setPhotoMessage({ type: 'error', text: res.error })
+        setPopup({ id: Date.now(), type: 'error', title: 'Erro nas fotografias', message: res.error })
       } else {
         setPhotoMessage({ type: 'ok', text: okText })
+        setPopup({
+          id: Date.now(),
+          type: 'success',
+          title: 'Fotografias atualizadas!',
+          message: okText,
+          previewHref,
+          previewLabel: 'Pré-visualizar',
+        })
       }
     } catch {
-      setPhotoMessage({
-        type: 'error',
-        text: 'As fotos estão prontas. Clica em "Guardar alterações" para confirmar.',
-      })
+      const fallback = 'As fotos estão prontas. Clica em "Guardar alterações" para confirmar.'
+      setPhotoMessage({ type: 'error', text: fallback })
+      setPopup({ id: Date.now(), type: 'error', title: 'Aviso', message: fallback })
     }
   }
 
@@ -433,6 +465,8 @@ export function GiftEditor({
           Guardar alterações
         </Button>
       </form>
+
+      <FeedbackPopup data={popup} onClose={() => setPopup(null)} />
     </div>
   )
 }

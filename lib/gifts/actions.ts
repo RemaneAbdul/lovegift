@@ -107,10 +107,23 @@ export async function signUp(_prev: ActionState, formData: FormData): Promise<Ac
 }
 
 export async function createGift(formData: FormData) {
-  const { supabase } = await requireUser()
+  const { supabase, user } = await requireUser()
   const template = getTemplate(String(formData.get('template') ?? ''))
   const pkg = packageSlugSchema.safeParse(formData.get('package') ?? template?.tier)
   if (!template || !pkg.success) redirect('/conta?erro=modelo')
+
+  // 1 gift per payment: block creating a new draft while an unpaid gift exists
+  const { data: unpaid } = await supabase
+    .from('gifts')
+    .select('id')
+    .eq('user_id', user.id)
+    .in('status', ['draft', 'pending_payment'])
+    .limit(1)
+    .maybeSingle()
+
+  if (unpaid) {
+    redirect('/conta?erro=pendente')
+  }
 
   const demo = getDemoContent(template.categorySlug)
   const { photos: _photos, ...starter } = demo
@@ -278,7 +291,7 @@ export async function deleteGift(giftId: string) {
   if (!z.uuid().safeParse(giftId).success) redirect('/conta')
   await supabase.from('gifts').delete().eq('id', giftId)
   revalidatePath('/conta')
-  redirect('/conta')
+  redirect('/conta?apagado=1')
 }
 
 /**
@@ -314,6 +327,9 @@ export async function startCheckout(
     if (code === 'already_published') return { error: 'Este presente já está pago e publicado.' }
     if (code === 'gift_not_found') return { error: 'Presente não encontrado.' }
     if (code === 'invalid_phone') return { error: 'Número moçambicano inválido (ex.: 84 123 4567).' }
+    if (code === 'duplicate_ref') {
+      return { error: 'Esta referência M-Pesa/e-Mola já foi usada noutro presente. Cada pagamento dá direito a 1 presente.' }
+    }
     return { error: 'Não foi possível registar o pagamento. Tenta novamente.' }
   }
 

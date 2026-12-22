@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useActionState, useState } from 'react'
+import { useActionState, useEffect, useState } from 'react'
 import {
   AlertCircle,
   Check,
@@ -15,6 +15,7 @@ import {
   Smartphone,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { FeedbackPopup, type FeedbackPopupData } from '@/components/ui/feedback-popup'
 import { formatPrice, siteConfig } from '@/config/site'
 import { startCheckout, type ActionState } from '@/lib/gifts/actions'
 import { paymentStatusLabels, providerLabels } from '@/lib/gifts/schema'
@@ -44,6 +45,28 @@ export function CheckoutPanel({
   const [state, action, pending] = useActionState<ActionState, FormData>(boundAction, undefined)
   const [copied, setCopied] = useState(false)
   const [provider, setProvider] = useState<'mpesa' | 'emola'>(latestPayment?.provider ?? 'mpesa')
+  const [popup, setPopup] = useState<FeedbackPopupData | null>(null)
+  const previewHref = `/conta/presentes/${giftId}/preview`
+
+  useEffect(() => {
+    if (state?.ok) {
+      setPopup({
+        id: Date.now(),
+        type: 'success',
+        title: 'Pagamento registado!',
+        message: state.ok,
+        previewHref,
+        previewLabel: 'Pré-visualizar',
+      })
+    } else if (state?.error) {
+      setPopup({
+        id: Date.now(),
+        type: 'error',
+        title: 'Erro no pagamento',
+        message: state.error,
+      })
+    }
+  }, [state, previewHref])
 
   const baseUrl = siteConfig.url.replace(/\/$/, '')
   const publicUrl = `${baseUrl}/p/${giftSlug}`
@@ -54,6 +77,14 @@ export function CheckoutPanel({
     try {
       await navigator.clipboard.writeText(publicUrl)
       setCopied(true)
+      setPopup({
+        id: Date.now(),
+        type: 'success',
+        title: 'Link copiado!',
+        message: 'O link exclusivo do presente foi copiado para a área de transferência.',
+        previewHref: `/p/${giftSlug}`,
+        previewLabel: 'Abrir presente',
+      })
       setTimeout(() => setCopied(false), 2000)
     } catch {
       // Ignore clipboard failures
@@ -128,6 +159,8 @@ export function CheckoutPanel({
             </a>
           </div>
         )}
+
+        <FeedbackPopup data={popup} onClose={() => setPopup(null)} />
       </div>
     )
   }
@@ -250,6 +283,8 @@ export function CheckoutPanel({
             : `Pagar ${formatPrice(priceMzn)} com ${providerLabels[provider]}`}
         </Button>
       </form>
+
+      <FeedbackPopup data={popup} onClose={() => setPopup(null)} />
     </div>
   )
 }
