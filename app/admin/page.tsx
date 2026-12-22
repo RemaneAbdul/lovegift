@@ -1,20 +1,19 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { AlertTriangle, ArrowLeft, ExternalLink, LogOut, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, ExternalLink, LogOut, ShieldCheck } from 'lucide-react'
 import { AdminPaymentActions } from '@/components/admin/payment-actions'
-import { SiteHeader } from '@/components/layout/site-header'
 import { Button } from '@/components/ui/button'
 import { formatPrice } from '@/config/site'
 import { getCurrentUser, isAdminUser } from '@/lib/auth'
-import { signOut } from '@/lib/gifts/actions'
+import { adminSignOut } from '@/lib/gifts/actions'
 import { paymentStatusLabels, providerLabels } from '@/lib/gifts/schema'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 
 export const metadata: Metadata = {
   title: 'Administração',
-  robots: { index: false },
+  robots: { index: false, follow: false },
 }
 
 type AdminPaymentRow = {
@@ -42,12 +41,13 @@ const badgeClass: Record<AdminPaymentRow['status'], string> = {
 
 export default async function AdminPage() {
   const user = await getCurrentUser()
-  if (!user) redirect('/login?next=/admin')
-  if (!isAdminUser(user)) redirect('/conta')
+  if (!user) redirect('/admin/login')
+  if (!isAdminUser(user)) redirect('/admin/login?erro=acesso')
 
   const hasServiceRole = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY)
   let rows: AdminPaymentRow[] = []
-  let setupError: string | null = null
+  let needsSessionRefresh = false
+  let loadError: string | null = null
 
   if (hasServiceRole) {
     const admin = createAdminClient()
@@ -60,7 +60,7 @@ export default async function AdminPage() {
       .limit(200)
 
     if (error) {
-      setupError = error.message
+      loadError = 'Não foi possível carregar os pagamentos neste momento.'
     } else {
       rows = (data ?? []).map((p) => {
         const gift = Array.isArray(p.gifts) ? p.gifts[0] : p.gifts
@@ -87,8 +87,11 @@ export default async function AdminPage() {
     const supabase = await createClient()
     const { data, error } = await supabase.rpc('admin_list_payments')
     if (error) {
-      setupError =
-        'Para listar e aprovar pagamentos neste painel, promove esta conta a admin no Supabase (app_metadata.role = "admin") ou adiciona SUPABASE_SERVICE_ROLE_KEY na Vercel.'
+      if (error.code === '42501') {
+        needsSessionRefresh = true
+      } else {
+        loadError = 'Não foi possível carregar os pagamentos neste momento.'
+      }
     } else {
       rows = (data ?? []) as AdminPaymentRow[]
     }
@@ -101,28 +104,36 @@ export default async function AdminPage() {
 
   return (
     <div className="min-h-svh bg-background">
-      <SiteHeader initialAuthenticated showAdmin />
-      <main className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-10 md:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-col gap-1">
-            <Link href="/conta" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-primary">
-              <ArrowLeft className="size-4" />
-              Voltar à conta
-            </Link>
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="size-6 text-primary" />
-              <h1 className="font-serif text-4xl font-semibold text-primary">Painel Admin — Pagamentos</h1>
-            </div>
-            <p className="text-sm text-muted-foreground">
-              Confirma referências M-Pesa e e-Mola para publicar automaticamente o presente do cliente.
-            </p>
+      <header className="sticky top-0 z-40 border-b border-primary/15 bg-primary text-primary-foreground">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 md:px-6">
+          <div className="flex items-center gap-2.5">
+            <ShieldCheck className="size-5 text-gold" aria-hidden="true" />
+            <span className="font-serif text-xl font-semibold tracking-wide">LOVEGIFT Admin</span>
           </div>
-          <form action={signOut}>
-            <Button type="submit" variant="outline" size="sm" className="rounded-full">
-              <LogOut className="size-4" />
-              Sair
-            </Button>
-          </form>
+          <div className="flex items-center gap-3">
+            <span className="hidden text-xs opacity-80 sm:inline">{user.email}</span>
+            <form action={adminSignOut}>
+              <Button
+                type="submit"
+                variant="secondary"
+                size="sm"
+                className="rounded-full bg-primary-foreground/15 text-primary-foreground hover:bg-primary-foreground/25"
+              >
+                <LogOut className="size-4" aria-hidden="true" />
+                Terminar sessão
+              </Button>
+            </form>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-10 md:px-6">
+        <div className="flex flex-col gap-1">
+          <p className="text-xs font-semibold tracking-[0.2em] text-accent uppercase">Gestão de pagamentos</p>
+          <h1 className="font-serif text-4xl font-semibold text-primary">Aprovação M-Pesa e e-Mola</h1>
+          <p className="text-sm text-muted-foreground">
+            Confirma as referências recebidas para publicar automaticamente o presente do cliente.
+          </p>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -144,22 +155,32 @@ export default async function AdminPage() {
           </div>
         </div>
 
-        {setupError && (
-          <div className="flex items-start gap-3 rounded-2xl border border-gold/50 bg-gold/10 p-5 text-sm">
-            <AlertTriangle className="mt-0.5 size-5 shrink-0 text-primary" />
-            <div className="flex flex-col gap-2">
-              <p className="font-semibold text-foreground">Configuração final necessária para aprovações</p>
-              <p className="text-muted-foreground">{setupError}</p>
-              <pre className="overflow-x-auto rounded-xl bg-background p-3 text-xs">
-{`update auth.users
-set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"role":"admin"}'::jsonb
-where email = '${user.email ?? 'seu-email'}';`}
-              </pre>
+        {needsSessionRefresh && (
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-gold/50 bg-gold/10 p-5 text-sm">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="mt-0.5 size-5 shrink-0 text-primary" />
+              <div>
+                <p className="font-semibold text-foreground">Atualiza a tua sessão para ativar as permissões de admin</p>
+                <p className="text-muted-foreground">
+                  A tua conta já é administradora. Clica ao lado para terminar sessão e entrar novamente.
+                </p>
+              </div>
             </div>
+            <form action={adminSignOut}>
+              <Button type="submit" className="rounded-full px-5">
+                Entrar novamente
+              </Button>
+            </form>
           </div>
         )}
 
-        {!setupError && rows.length === 0 && (
+        {loadError && (
+          <div role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
+            {loadError}
+          </div>
+        )}
+
+        {!needsSessionRefresh && !loadError && rows.length === 0 && (
           <div className="rounded-3xl border border-dashed border-border bg-card/60 px-6 py-14 text-center">
             <p className="font-serif text-2xl text-primary">Ainda não há pedidos de pagamento</p>
             <p className="mt-1 text-sm text-muted-foreground">

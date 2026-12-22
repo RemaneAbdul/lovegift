@@ -13,10 +13,8 @@ import { Logo } from './logo'
 
 export function SiteHeader({
   initialAuthenticated,
-  showAdmin = false,
 }: {
   initialAuthenticated?: boolean
-  showAdmin?: boolean
 }) {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
@@ -87,16 +85,9 @@ export function SiteHeader({
 
         <div className="hidden items-center gap-2 lg:flex">
           {isAuthenticated ? (
-            <>
-              {showAdmin && (
-                <Button variant="ghost" size="sm" render={<Link href="/admin" />} nativeButton={false}>
-                  Admin
-                </Button>
-              )}
-              <Button size="sm" className="rounded-full px-4" render={<Link href="/conta" />} nativeButton={false}>
-                Minha conta
-              </Button>
-            </>
+            <Button size="sm" className="rounded-full px-4" render={<Link href="/conta" />} nativeButton={false}>
+              Minha conta
+            </Button>
           ) : (
             <>
               <Button variant="ghost" size="sm" render={<Link href="/login" />} nativeButton={false}>
@@ -135,20 +126,9 @@ export function SiteHeader({
             ))}
             <div className="mt-3 grid grid-cols-2 gap-2">
               {isAuthenticated ? (
-                <>
-                  {showAdmin && (
-                    <Button variant="outline" className="h-11 rounded-full" render={<Link href="/admin" />} nativeButton={false}>
-                      Admin
-                    </Button>
-                  )}
-                  <Button
-                    className={cn('h-11 rounded-full', !showAdmin && 'col-span-2')}
-                    render={<Link href="/conta" />}
-                    nativeButton={false}
-                  >
-                    Minha conta
-                  </Button>
-                </>
+                <Button className="col-span-2 h-11 rounded-full" render={<Link href="/conta" />} nativeButton={false}>
+                  Minha conta
+                </Button>
               ) : (
                 <>
                   <Button variant="outline" className="h-11 rounded-full" render={<Link href="/login" />} nativeButton={false}>

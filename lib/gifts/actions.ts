@@ -192,6 +192,87 @@ export async function updateGiftContent(
   return { ok: 'Alterações guardadas com sucesso.' }
 }
 
+export async function saveGiftPhotos(
+  giftId: string,
+  photos: unknown,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { supabase, user } = await requireUser()
+  if (!z.uuid().safeParse(giftId).success) return { ok: false, error: 'Presente inválido.' }
+
+  const photosResult = giftPhotosArraySchema.safeParse(photos)
+  if (!photosResult.success) {
+    return { ok: false, error: 'Uma ou mais fotografias são inválidas.' }
+  }
+
+  const { data: gift } = await supabase
+    .from('gifts')
+    .select('id, user_id, slug, package_slug, content')
+    .eq('id', giftId)
+    .single()
+  if (!gift || gift.user_id !== user.id) return { ok: false, error: 'Presente não encontrado.' }
+
+  const pkg = packages.find((p) => p.slug === gift.package_slug)
+  const maxPhotos = pkg?.limits.maxPhotos ?? 5
+  if (photosResult.data.length > maxPhotos) {
+    return { ok: false, error: `O teu pacote permite no máximo ${maxPhotos} fotografias.` }
+  }
+
+  const currentContent = (gift.content && typeof gift.content === 'object' ? gift.content : {}) as Record<
+    string,
+    unknown
+  >
+
+  const { error } = await supabase
+    .from('gifts')
+    .update({
+      content: {
+        ...currentContent,
+        photos: photosResult.data,
+      },
+    })
+    .eq('id', giftId)
+
+  if (error) return { ok: false, error: 'Não foi possível guardar as fotografias.' }
+
+  revalidatePath(`/conta/presentes/${giftId}`)
+  revalidatePath(`/conta/presentes/${giftId}/preview`)
+  revalidatePath(`/p/${gift.slug}`)
+  return { ok: true }
+}
+
+export async function adminSignIn(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const parsed = loginSchema.safeParse({
+    email: formData.get('email'),
+    password: formData.get('password'),
+  })
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Dados inválidos.' }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email: parsed.data.email,
+    password: parsed.data.password,
+  })
+
+  if (error || !data.user) {
+    return { error: 'Email ou palavra-passe incorretos.' }
+  }
+
+  if (!isAdminUser(data.user)) {
+    await supabase.auth.signOut()
+    return { error: 'Esta conta não tem permissão para aceder ao painel de administração.' }
+  }
+
+  revalidatePath('/admin', 'layout')
+  redirect('/admin')
+}
+
+export async function adminSignOut() {
+  const supabase = await createClient()
+  await supabase.auth.signOut()
+  revalidatePath('/admin', 'layout')
+  redirect('/admin/login')
+}
+
 export async function deleteGift(giftId: string) {
   const { supabase } = await requireUser()
   if (!z.uuid().safeParse(giftId).success) redirect('/conta')

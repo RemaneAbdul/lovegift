@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useActionState, useRef, useState } from 'react'
+import { useActionState, useState } from 'react'
 import {
   AlertCircle,
   ArrowDown,
@@ -14,7 +14,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { updateGiftContent, type ActionState } from '@/lib/gifts/actions'
+import { saveGiftPhotos, updateGiftContent, type ActionState } from '@/lib/gifts/actions'
 import { createClient } from '@/lib/supabase/client'
 import type { GiftContent, GiftPhoto } from '@/types/gift'
 
@@ -39,20 +39,39 @@ export function GiftEditor({
 }) {
   const boundAction = updateGiftContent.bind(null, giftId)
   const [state, action, pending] = useActionState<ActionState, FormData>(boundAction, undefined)
-  const [photos, setPhotos] = useState<GiftPhoto[]>(initialContent.photos ?? [])
+  const [photos, setPhotos] = useState<GiftPhoto[]>(Array.isArray(initialContent?.photos) ? initialContent.photos : [])
   const [uploading, setUploading] = useState(false)
-  const [uploadError, setUploadError] = useState<string | null>(null)
-  const fileRef = useRef<HTMLInputElement>(null)
+  const [photoMessage, setPhotoMessage] = useState<{ type: 'error' | 'ok'; text: string } | null>(null)
+
+  async function persistPhotos(nextPhotos: GiftPhoto[], okText: string) {
+    try {
+      const res = await saveGiftPhotos(giftId, nextPhotos)
+      if (!res.ok) {
+        setPhotoMessage({ type: 'error', text: res.error })
+      } else {
+        setPhotoMessage({ type: 'ok', text: okText })
+      }
+    } catch {
+      setPhotoMessage({
+        type: 'error',
+        text: 'As fotos estão prontas. Clica em "Guardar alterações" para confirmar.',
+      })
+    }
+  }
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(e.target.files ?? [])
-    e.target.value = ''
+    const input = e.currentTarget
+    const files = Array.from(input.files ?? [])
+    input.value = ''
     if (!files.length) return
 
-    setUploadError(null)
+    setPhotoMessage(null)
     const remaining = maxPhotos - photos.length
     if (remaining <= 0) {
-      setUploadError(`Já atingiste o limite de ${maxPhotos} fotografias deste pacote.`)
+      setPhotoMessage({
+        type: 'error',
+        text: `Já atingiste o limite de ${maxPhotos} fotografias deste pacote.`,
+      })
       return
     }
 
@@ -60,21 +79,22 @@ export function GiftEditor({
     const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 
     setUploading(true)
-    const supabase = createClient()
     const uploaded: GiftPhoto[] = []
 
     try {
+      const supabase = createClient()
       for (const file of toUpload) {
         if (!allowed.includes(file.type)) {
-          setUploadError('Formato inválido. Usa JPG, PNG, WebP ou GIF.')
+          setPhotoMessage({ type: 'error', text: 'Formato inválido. Usa JPG, PNG, WebP ou GIF.' })
           continue
         }
         if (file.size > 5 * 1024 * 1024) {
-          setUploadError('Cada fotografia deve ter no máximo 5 MB.')
+          setPhotoMessage({ type: 'error', text: 'Cada fotografia deve ter no máximo 5 MB.' })
           continue
         }
 
-        const ext = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg'
+        const rawExt = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') ?? ''
+        const ext = rawExt && rawExt.length <= 5 ? rawExt : 'jpg'
         const path = `${userId}/${giftId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`
 
         const { error } = await supabase.storage.from('gift-photos').upload(path, file, {
@@ -83,7 +103,7 @@ export function GiftEditor({
         })
 
         if (error) {
-          setUploadError('Não foi possível enviar uma das fotografias. Tenta novamente.')
+          setPhotoMessage({ type: 'error', text: 'Não foi possível enviar uma das fotografias. Tenta novamente.' })
           continue
         }
 
@@ -94,8 +114,17 @@ export function GiftEditor({
       }
 
       if (uploaded.length > 0) {
-        setPhotos((prev) => [...prev, ...uploaded])
+        const nextPhotos = [...photos, ...uploaded]
+        setPhotos(nextPhotos)
+        await persistPhotos(
+          nextPhotos,
+          uploaded.length === 1
+            ? 'Fotografia adicionada e guardada automaticamente!'
+            : `${uploaded.length} fotografias adicionadas e guardadas automaticamente!`,
+        )
       }
+    } catch {
+      setPhotoMessage({ type: 'error', text: 'Ocorreu um erro ao enviar a fotografia. Tenta novamente.' })
     } finally {
       setUploading(false)
     }
@@ -105,29 +134,31 @@ export function GiftEditor({
     setPhotos((prev) => prev.map((p, i) => (i === index ? { ...p, caption } : p)))
   }
 
-  function movePhoto(index: number, delta: -1 | 1) {
-    setPhotos((prev) => {
-      const target = index + delta
-      if (target < 0 || target >= prev.length) return prev
-      const copy = [...prev]
-      const [item] = copy.splice(index, 1)
-      copy.splice(target, 0, item)
-      return copy
-    })
+  async function movePhoto(index: number, delta: -1 | 1) {
+    const target = index + delta
+    if (target < 0 || target >= photos.length) return
+    const nextPhotos = [...photos]
+    const [item] = nextPhotos.splice(index, 1)
+    nextPhotos.splice(target, 0, item)
+    setPhotos(nextPhotos)
+    await persistPhotos(nextPhotos, 'Ordem das fotografias atualizada.')
   }
 
-  function removePhoto(index: number) {
-    setPhotos((prev) => prev.filter((_, i) => i !== index))
+  async function removePhoto(index: number) {
+    const nextPhotos = photos.filter((_, i) => i !== index)
+    setPhotos(nextPhotos)
+    await persistPhotos(nextPhotos, 'Fotografia removida.')
   }
+
+  const uploadInputId = `gift-photos-${giftId}`
+  const uploadDisabled = uploading || photos.length >= maxPhotos
 
   return (
-    <form action={action} className="flex flex-col gap-6 rounded-3xl border border-border bg-card p-6 shadow-sm md:p-8">
-      <input type="hidden" name="photosJson" value={JSON.stringify(photos)} />
-
+    <div className="flex flex-col gap-6 rounded-3xl border border-border bg-card p-6 shadow-sm md:p-8">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
         <div>
           <h2 className="font-serif text-2xl font-semibold text-primary">Conteúdo do presente</h2>
-          <p className="text-sm text-muted-foreground">Edita textos, datas e fotografias — guarda antes de pré-visualizar.</p>
+          <p className="text-sm text-muted-foreground">Edita textos, datas e fotografias — as fotos são guardadas automaticamente.</p>
         </div>
         <Button
           variant="outline"
@@ -141,191 +172,72 @@ export function GiftEditor({
         </Button>
       </div>
 
-      {state?.error && (
-        <div role="alert" className="flex items-start gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <span>{state.error}</span>
-        </div>
-      )}
-      {state?.ok && (
-        <div role="status" className="flex items-start gap-2.5 rounded-xl border border-primary/20 bg-secondary/70 px-4 py-3 text-sm text-primary">
-          <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <span>{state.ok}</span>
-        </div>
-      )}
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <label className="flex flex-col gap-1.5 text-sm font-medium">
-          De (o teu nome)
-          <input
-            name="senderName"
-            defaultValue={initialContent.senderName}
-            required
-            maxLength={60}
-            className={inputClass}
-          />
-        </label>
-        <label className="flex flex-col gap-1.5 text-sm font-medium">
-          Para (quem recebe)
-          <input
-            name="recipientName"
-            defaultValue={initialContent.recipientName}
-            required
-            maxLength={60}
-            className={inputClass}
-          />
-        </label>
-      </div>
-
-      <label className="flex flex-col gap-1.5 text-sm font-medium">
-        Título principal
-        <input
-          name="title"
-          defaultValue={initialContent.title}
-          required
-          maxLength={100}
-          className={inputClass}
-        />
-      </label>
-
-      <label className="flex flex-col gap-1.5 text-sm font-medium">
-        Mensagem do envelope (antes de abrir)
-        <textarea
-          name="openingMessage"
-          defaultValue={initialContent.openingMessage}
-          maxLength={300}
-          rows={2}
-          className="min-h-20 w-full resize-y rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm outline-none transition focus:border-accent focus:ring-3 focus:ring-ring/25"
-        />
-      </label>
-
-      <label className="flex flex-col gap-1.5 text-sm font-medium">
-        A tua carta
-        <textarea
-          name="letter"
-          defaultValue={initialContent.letter}
-          maxLength={4000}
-          rows={6}
-          className={textareaClass}
-        />
-      </label>
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <label className="flex flex-col gap-1.5 text-sm font-medium">
-          Assinatura
-          <input
-            name="signature"
-            defaultValue={initialContent.signature}
-            maxLength={80}
-            className={inputClass}
-          />
-        </label>
-        <label className="flex flex-col gap-1.5 text-sm font-medium">
-          Mensagem final
-          <input
-            name="closingMessage"
-            defaultValue={initialContent.closingMessage}
-            maxLength={300}
-            className={inputClass}
-          />
-        </label>
-      </div>
-
-      <div className="rounded-2xl border border-border bg-background/60 p-4">
-        <div className="mb-3 flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-primary">Contador de data especial</h3>
-          {!hasCountdown && (
-            <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground">Opcional</span>
-          )}
-        </div>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
-            Data
-            <input
-              type="date"
-              name="specialDate"
-              defaultValue={initialContent.specialDate ?? ''}
-              className={inputClass}
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
-            Modo
-            <select
-              name="counterMode"
-              defaultValue={initialContent.counterMode ?? 'since'}
-              className={inputClass}
-            >
-              <option value="since">Desde a data (juntos há)</option>
-              <option value="until">Até à data (faltam)</option>
-            </select>
-          </label>
-          <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
-            Etiqueta
-            <input
-              name="counterLabel"
-              defaultValue={initialContent.counterLabel ?? ''}
-              maxLength={40}
-              placeholder="Ex.: Juntos há"
-              className={inputClass}
-            />
-          </label>
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-3 rounded-2xl border border-border bg-background/60 p-4">
+      {/* Photo uploader lives OUTSIDE the main form for reliable file handling across all browsers */}
+      <section className="flex flex-col gap-3 rounded-2xl border border-border bg-background/60 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-semibold text-primary">
               Fotografias ({photos.length}/{maxPhotos})
             </h3>
-            <p className="text-xs text-muted-foreground">JPG, PNG, WebP ou GIF até 5 MB cada. Clica em guardar após alterações.</p>
+            <p className="text-xs text-muted-foreground">JPG, PNG, WebP ou GIF até 5 MB cada. A primeira aparece na capa.</p>
           </div>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp,image/gif"
-            multiple
-            className="hidden"
-            onChange={handleFileChange}
-          />
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={uploading || photos.length >= maxPhotos}
-            onClick={() => fileRef.current?.click()}
-            className="h-9 rounded-full px-4"
+
+          <label
+            htmlFor={uploadInputId}
+            aria-disabled={uploadDisabled}
+            className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-background px-4 text-sm font-medium transition hover:bg-muted ${
+              uploadDisabled ? 'pointer-events-none opacity-50' : ''
+            }`}
           >
             {uploading ? (
               <Loader2 className="size-4 animate-spin" aria-hidden="true" />
             ) : (
               <ImagePlus className="size-4" aria-hidden="true" />
             )}
-            Adicionar fotos
-          </Button>
+            {uploading ? 'A enviar...' : 'Adicionar fotos'}
+            <input
+              id={uploadInputId}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/gif"
+              multiple
+              disabled={uploadDisabled}
+              onChange={handleFileChange}
+              className="sr-only"
+            />
+          </label>
         </div>
 
-        {uploadError && (
-          <p role="alert" className="text-xs font-medium text-destructive">
-            {uploadError}
+        {photoMessage && (
+          <p
+            role={photoMessage.type === 'error' ? 'alert' : 'status'}
+            className={`flex items-center gap-1.5 text-xs font-medium ${
+              photoMessage.type === 'error' ? 'text-destructive' : 'text-primary'
+            }`}
+          >
+            {photoMessage.type === 'error' ? (
+              <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+            ) : (
+              <CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" />
+            )}
+            {photoMessage.text}
           </p>
         )}
 
         {photos.length === 0 ? (
           <p className="rounded-xl border border-dashed border-border py-6 text-center text-xs text-muted-foreground">
-            Ainda não adicionaste fotografias. A primeira fotografia aparece na capa do presente.
+            Ainda não adicionaste fotografias. Clica em <strong>Adicionar fotos</strong> acima.
           </p>
         ) : (
           <ul className="flex flex-col gap-3">
             {photos.map((photo, index) => (
               <li
-                key={photo.src + index}
+                key={photo.src}
                 className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3 sm:flex-row sm:items-center"
               >
                 <img
                   src={photo.src}
                   alt={photo.caption || `Foto ${index + 1}`}
-                  className="size-20 shrink-0 rounded-lg object-cover"
+                  className="size-20 shrink-0 rounded-lg bg-muted object-cover"
                 />
                 <div className="flex flex-1 flex-col gap-1.5">
                   <span className="text-xs font-medium text-muted-foreground">
@@ -376,16 +288,151 @@ export function GiftEditor({
             ))}
           </ul>
         )}
-      </div>
+      </section>
 
-      <Button type="submit" disabled={pending || uploading} className="h-12 rounded-full text-sm font-semibold">
-        {pending ? (
-          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-        ) : (
-          <Save className="size-4" aria-hidden="true" />
+      <form action={action} className="flex flex-col gap-5">
+        <input type="hidden" name="photosJson" value={JSON.stringify(photos)} />
+
+        {state?.error && (
+          <div role="alert" className="flex items-start gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <span>{state.error}</span>
+          </div>
         )}
-        Guardar alterações
-      </Button>
-    </form>
+        {state?.ok && (
+          <div role="status" className="flex items-start gap-2.5 rounded-xl border border-primary/20 bg-secondary/70 px-4 py-3 text-sm text-primary">
+            <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <span>{state.ok}</span>
+          </div>
+        )}
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="flex flex-col gap-1.5 text-sm font-medium">
+            De (o teu nome)
+            <input
+              name="senderName"
+              defaultValue={initialContent.senderName}
+              required
+              maxLength={60}
+              className={inputClass}
+            />
+          </label>
+          <label className="flex flex-col gap-1.5 text-sm font-medium">
+            Para (quem recebe)
+            <input
+              name="recipientName"
+              defaultValue={initialContent.recipientName}
+              required
+              maxLength={60}
+              className={inputClass}
+            />
+          </label>
+        </div>
+
+        <label className="flex flex-col gap-1.5 text-sm font-medium">
+          Título principal
+          <input
+            name="title"
+            defaultValue={initialContent.title}
+            required
+            maxLength={100}
+            className={inputClass}
+          />
+        </label>
+
+        <label className="flex flex-col gap-1.5 text-sm font-medium">
+          Mensagem do envelope (antes de abrir)
+          <textarea
+            name="openingMessage"
+            defaultValue={initialContent.openingMessage}
+            maxLength={300}
+            rows={2}
+            className="min-h-20 w-full resize-y rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm outline-none transition focus:border-accent focus:ring-3 focus:ring-ring/25"
+          />
+        </label>
+
+        <label className="flex flex-col gap-1.5 text-sm font-medium">
+          A tua carta
+          <textarea
+            name="letter"
+            defaultValue={initialContent.letter}
+            maxLength={4000}
+            rows={6}
+            className={textareaClass}
+          />
+        </label>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="flex flex-col gap-1.5 text-sm font-medium">
+            Assinatura
+            <input
+              name="signature"
+              defaultValue={initialContent.signature}
+              maxLength={80}
+              className={inputClass}
+            />
+          </label>
+          <label className="flex flex-col gap-1.5 text-sm font-medium">
+            Mensagem final
+            <input
+              name="closingMessage"
+              defaultValue={initialContent.closingMessage}
+              maxLength={300}
+              className={inputClass}
+            />
+          </label>
+        </div>
+
+        <div className="rounded-2xl border border-border bg-background/60 p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-primary">Contador de data especial</h3>
+            {!hasCountdown && (
+              <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground">Opcional</span>
+            )}
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
+              Data
+              <input
+                type="date"
+                name="specialDate"
+                defaultValue={initialContent.specialDate ?? ''}
+                className={inputClass}
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
+              Modo
+              <select
+                name="counterMode"
+                defaultValue={initialContent.counterMode ?? 'since'}
+                className={inputClass}
+              >
+                <option value="since">Desde a data (juntos há)</option>
+                <option value="until">Até à data (faltam)</option>
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
+              Etiqueta
+              <input
+                name="counterLabel"
+                defaultValue={initialContent.counterLabel ?? ''}
+                maxLength={40}
+                placeholder="Ex.: Juntos há"
+                className={inputClass}
+              />
+            </label>
+          </div>
+        </div>
+
+        <Button type="submit" disabled={pending || uploading} className="h-12 rounded-full text-sm font-semibold">
+          {pending ? (
+            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+          ) : (
+            <Save className="size-4" aria-hidden="true" />
+          )}
+          Guardar alterações
+        </Button>
+      </form>
+    </div>
   )
 }
