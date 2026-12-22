@@ -51,7 +51,7 @@ const rawPackages: GiftPackage[] = [
   {
     slug: 'especial',
     name: 'Especial',
-    price: 300,
+    price: 280,
     tagline: 'O favorito para surpreender.',
     highlighted: true,
     features: [
@@ -80,7 +80,7 @@ const rawPackages: GiftPackage[] = [
     highlighted: false,
     features: [
       'Até 20 fotografias',
-      'Vídeos curtos',
+      'Upload de até 3 vídeos curtos',
       'Personalização avançada',
       'Galeria cinematográfica',
       'Respostas interactivas',
@@ -103,9 +103,11 @@ const rawPackages: GiftPackage[] = [
     tagline: 'Para o grande dia.',
     highlighted: false,
     features: [
-      'Convite digital',
+      'Tudo incluído do pacote Premium',
+      'Convite digital personalizável',
       'Galeria',
       'História do casal',
+      'Confirmação de presença (RSVP)',
       'Contador decrescente',
       'Informações do evento',
       'QR Code',
