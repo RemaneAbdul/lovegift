@@ -39,7 +39,9 @@ const badgeClass: Record<AdminPaymentRow['status'], string> = {
   failed: 'bg-destructive/15 text-destructive',
 }
 
-export default async function AdminPage() {
+export default async function AdminPage({ searchParams }: { searchParams: Promise<{ estado?: string }> }) {
+  const { estado } = await searchParams
+  const activeStatus = estado === 'pending' || estado === 'paid' || estado === 'failed' ? estado : 'all'
   const user = await getCurrentUser()
   if (!user) redirect('/admin/login')
   if (!isAdminUser(user)) redirect('/admin/login?erro=acesso')
@@ -101,6 +103,7 @@ export default async function AdminPage() {
   const paidRows = rows.filter((r) => r.status === 'paid')
   const failedRows = rows.filter((r) => r.status === 'failed')
   const orderedRows = [...pendingRows, ...paidRows, ...failedRows]
+  const visibleRows = activeStatus === 'all' ? orderedRows : orderedRows.filter((row) => row.status === activeStatus)
   const pendingTotal = pendingRows.reduce((sum, r) => sum + r.amount_mzn, 0)
   const paidTotal = paidRows.reduce((sum, r) => sum + r.amount_mzn, 0)
 
@@ -192,8 +195,32 @@ export default async function AdminPage() {
         )}
 
         {rows.length > 0 && (
+          <>
+            <nav aria-label="Filtrar pagamentos por estado" className="flex flex-wrap gap-2">
+              {([
+                { value: 'all', label: 'Todos', count: rows.length },
+                { value: 'pending', label: 'Pendentes de confirmação', count: pendingRows.length },
+                { value: 'paid', label: 'Confirmados', count: paidRows.length },
+                { value: 'failed', label: 'Recusados', count: failedRows.length },
+              ] as const).map((tab) => (
+                <Link
+                  key={tab.value}
+                  href={tab.value === 'all' ? '/admin' : `/admin?estado=${tab.value}`}
+                  aria-current={activeStatus === tab.value ? 'page' : undefined}
+                  className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition-colors ${activeStatus === tab.value ? 'border-primary bg-primary text-primary-foreground shadow-sm' : 'border-border bg-card text-foreground hover:border-primary hover:bg-secondary'}`}
+                >
+                  {tab.label}
+                  <span className={`rounded-full px-2 py-0.5 text-xs ${activeStatus === tab.value ? 'bg-primary-foreground/15' : 'bg-muted'}`}>{tab.count}</span>
+                </Link>
+              ))}
+            </nav>
+            {visibleRows.length === 0 ? (
+              <div className="rounded-3xl border border-dashed border-border bg-card/60 px-6 py-12 text-center">
+                <p className="font-serif text-xl text-primary">Não existem pagamentos nesta categoria.</p>
+              </div>
+            ) : (
           <ul className="flex flex-col gap-4">
-            {orderedRows.map((row, index) => (
+            {visibleRows.map((row) => (
               <li key={row.id} className="flex flex-col gap-4 rounded-3xl border border-border bg-card p-5 shadow-sm">
                 {(index === 0 || orderedRows[index - 1]?.status !== row.status) && (
                   <div className="flex items-center justify-between border-b border-border pb-3">
@@ -260,6 +287,8 @@ export default async function AdminPage() {
               </li>
             ))}
           </ul>
+            )}
+          </>
         )}
       </main>
     </div>
