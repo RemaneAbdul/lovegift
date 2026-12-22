@@ -190,6 +190,7 @@ export async function updateGiftContent(
     letter: formData.get('letter'),
     signature: formData.get('signature'),
     closingMessage: formData.get('closingMessage'),
+    musicUrl: formData.get('musicUrl') ?? '',
     specialDate: formData.get('specialDate') ?? '',
     counterLabel: formData.get('counterLabel') ?? '',
     counterMode: formData.get('counterMode') || undefined,
