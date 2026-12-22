@@ -25,6 +25,7 @@ export const giftContentSchema = z.object({
   letter: text(4000),
   signature: text(80),
   closingMessage: text(300),
+  videos: z.array(z.object({ src: z.string().url().max(1000), caption: text(140).optional() })).max(3).optional(),
   musicUrl: z.string().trim().max(1000).url('Ficheiro de música inválido').optional().or(z.literal('')),
   specialDate: z
     .string()
