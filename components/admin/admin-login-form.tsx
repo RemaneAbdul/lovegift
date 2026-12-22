@@ -1,7 +1,7 @@
 'use client'
 
-import { useActionState } from 'react'
-import { AlertCircle, Loader2, ShieldCheck } from 'lucide-react'
+import { useActionState, useState } from 'react'
+import { AlertCircle, Eye, EyeOff, Loader2, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { adminSignIn, type ActionState } from '@/lib/gifts/actions'
 
@@ -10,6 +10,7 @@ const inputClass =
 
 export function AdminLoginForm({ initialError }: { initialError?: string }) {
   const [state, action, pending] = useActionState<ActionState, FormData>(adminSignIn, undefined)
+  const [showPassword, setShowPassword] = useState(false)
   const err = state?.error ?? initialError
 
   return (
@@ -41,15 +42,12 @@ export function AdminLoginForm({ initialError }: { initialError?: string }) {
 
       <label className="flex flex-col gap-1.5 text-sm font-medium text-foreground">
         Palavra-passe
-        <input
-          name="password"
-          type="password"
-          required
-          minLength={6}
-          autoComplete="current-password"
-          placeholder="••••••••"
-          className={inputClass}
-        />
+        <span className="relative">
+          <input name="password" type={showPassword ? 'text' : 'password'} required minLength={6} autoComplete="current-password" placeholder="••••••••" className={inputClass + ' pr-12'} />
+          <button type="button" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'} aria-pressed={showPassword} className="absolute inset-y-0 right-3 inline-flex items-center text-muted-foreground hover:text-primary">
+            {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+          </button>
+        </span>
       </label>
 
       <Button type="submit" disabled={pending} className="mt-2 h-11 rounded-full text-sm font-semibold">
